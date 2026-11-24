@@ -8,9 +8,20 @@ import type { UserRole } from "@/domain/types";
 const FALLBACK_PATH = "/";
 const INTERNAL_ORIGIN = "http://internal.invalid";
 
-/** Rotas acessíveis sem sessão. `/auth/*` cobre callback e signout. */
+/** Páginas estáticas abertas a todos (com ou sem sessão), inclusive offline. */
+const OPEN_STATIC_PATHS = new Set(["/guia", "/offline"]);
+
+/**
+ * Rotas acessíveis sem sessão: /login, /auth/* (callback e signout) e as
+ * páginas estáticas offline (/guia, /offline).
+ */
 function isPublicPath(pathname: string): boolean {
-  return pathname === "/login" || pathname === "/auth" || pathname.startsWith("/auth/");
+  return (
+    pathname === "/login" ||
+    pathname === "/auth" ||
+    pathname.startsWith("/auth/") ||
+    OPEN_STATIC_PATHS.has(pathname)
+  );
 }
 
 function isAdminPath(pathname: string): boolean {

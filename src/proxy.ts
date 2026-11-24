@@ -39,6 +39,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|.*\\.(?:png|jpg|jpeg|gif|svg|webp|avif|ico)$).*)",
+    // Fora do proxy: assets do Next, PWA (manifest, SW, ícones), imagens e as
+    // páginas estáticas públicas /guia e /offline (não dependem de sessão).
+    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|icons/|guia$|offline$|.*\\.(?:png|jpg|jpeg|gif|svg|webp|avif|ico)$).*)",
   ],
 };

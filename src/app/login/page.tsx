@@ -24,6 +24,14 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
         <p className="text-base text-neutral-800">Devolução de embalagens vazias de defensivos agrícolas.</p>
       </header>
       <LoginForm next={next} initialError={initialError} />
+      <footer className="pt-2 text-center">
+        <a
+          href="/guia"
+          className="inline-flex min-h-12 items-center text-base font-semibold text-green-900 underline underline-offset-4"
+        >
+          Consultar Guia de Preparo (funciona sem internet)
+        </a>
+      </footer>
     </main>
   );
 }
