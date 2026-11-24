@@ -1,0 +1,394 @@
+/**
+ * Tipos do banco Supabase (schema `public`), no formato de `supabase gen types typescript`.
+ * Mantidos à mão até o D04; devem refletir fielmente supabase/migrations/*.sql.
+ * Datas `date` e `time` chegam como string (`YYYY-MM-DD` / `HH:MM:SS`).
+ */
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+
+export type Database = {
+  public: {
+    Tables: {
+      profiles: {
+        Row: {
+          id: string;
+          role: Database["public"]["Enums"]["user_role"];
+          name: string;
+          municipality: string;
+          property_name: string | null;
+          phone: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id: string;
+          role?: Database["public"]["Enums"]["user_role"];
+          name?: string;
+          municipality?: string;
+          property_name?: string | null;
+          phone?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          role?: Database["public"]["Enums"]["user_role"];
+          name?: string;
+          municipality?: string;
+          property_name?: string | null;
+          phone?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      nfe_records: {
+        Row: {
+          id: string;
+          user_id: string;
+          emission_date: string;
+          due_date: string;
+          label: string | null;
+          ch_nfe: string | null;
+          photo_path: string | null;
+          status: Database["public"]["Enums"]["nfe_status"];
+          returned_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          emission_date: string;
+          due_date?: never;
+          label?: string | null;
+          ch_nfe?: string | null;
+          photo_path?: string | null;
+          status?: Database["public"]["Enums"]["nfe_status"];
+          returned_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          emission_date?: string;
+          due_date?: never;
+          label?: string | null;
+          ch_nfe?: string | null;
+          photo_path?: string | null;
+          status?: Database["public"]["Enums"]["nfe_status"];
+          returned_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "nfe_records_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      nfe_alert_logs: {
+        Row: {
+          id: string;
+          nfe_record_id: string;
+          milestone: number;
+          sent_at: string;
+        };
+        Insert: {
+          id?: string;
+          nfe_record_id: string;
+          milestone: number;
+          sent_at?: string;
+        };
+        Update: {
+          id?: string;
+          nfe_record_id?: string;
+          milestone?: number;
+          sent_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "nfe_alert_logs_nfe_record_id_fkey";
+            columns: ["nfe_record_id"];
+            isOneToOne: false;
+            referencedRelation: "nfe_records";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      receiving_events: {
+        Row: {
+          id: string;
+          municipality: string;
+          location_name: string;
+          address: string;
+          event_date: string;
+          start_time: string;
+          end_time: string;
+          notes: string | null;
+          is_active: boolean;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          municipality: string;
+          location_name: string;
+          address: string;
+          event_date: string;
+          start_time: string;
+          end_time: string;
+          notes?: string | null;
+          is_active?: boolean;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          municipality?: string;
+          location_name?: string;
+          address?: string;
+          event_date?: string;
+          start_time?: string;
+          end_time?: string;
+          notes?: string | null;
+          is_active?: boolean;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "receiving_events_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      appointments: {
+        Row: {
+          id: string;
+          user_id: string;
+          destination_type: Database["public"]["Enums"]["appointment_destination"];
+          receiving_event_id: string | null;
+          scheduled_date: string;
+          vol_lavaveis: number;
+          vol_nao_lavaveis: number;
+          vol_tampas_secundarias: number;
+          status: Database["public"]["Enums"]["appointment_status"];
+          checked_in_at: string | null;
+          checked_in_by: string | null;
+          notes: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          destination_type: Database["public"]["Enums"]["appointment_destination"];
+          receiving_event_id?: string | null;
+          scheduled_date: string;
+          vol_lavaveis?: number;
+          vol_nao_lavaveis?: number;
+          vol_tampas_secundarias?: number;
+          status?: Database["public"]["Enums"]["appointment_status"];
+          checked_in_at?: string | null;
+          checked_in_by?: string | null;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          destination_type?: Database["public"]["Enums"]["appointment_destination"];
+          receiving_event_id?: string | null;
+          scheduled_date?: string;
+          vol_lavaveis?: number;
+          vol_nao_lavaveis?: number;
+          vol_tampas_secundarias?: number;
+          status?: Database["public"]["Enums"]["appointment_status"];
+          checked_in_at?: string | null;
+          checked_in_by?: string | null;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "appointments_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "appointments_receiving_event_id_fkey";
+            columns: ["receiving_event_id"];
+            isOneToOne: false;
+            referencedRelation: "receiving_events";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "appointments_checked_in_by_fkey";
+            columns: ["checked_in_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      receipts: {
+        Row: {
+          id: string;
+          user_id: string;
+          appointment_id: string | null;
+          delivered_at: string;
+          storage_path: string;
+          mime_type: string;
+          file_size_bytes: number;
+          notes: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          appointment_id?: string | null;
+          delivered_at: string;
+          storage_path: string;
+          mime_type: string;
+          file_size_bytes: number;
+          notes?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          appointment_id?: string | null;
+          delivered_at?: string;
+          storage_path?: string;
+          mime_type?: string;
+          file_size_bytes?: number;
+          notes?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "receipts_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "receipts_appointment_id_fkey";
+            columns: ["appointment_id"];
+            isOneToOne: false;
+            referencedRelation: "appointments";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      push_subscriptions: {
+        Row: {
+          id: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+          user_agent: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+          user_agent?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          endpoint?: string;
+          p256dh?: string;
+          auth?: string;
+          user_agent?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "push_subscriptions_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      is_arisba_admin: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+    };
+    Enums: {
+      user_role: "producer" | "arisba_admin";
+      nfe_status: "active" | "returned";
+      appointment_destination: "receiving_event" | "fixed_unit";
+      appointment_status: "scheduled" | "checked_in" | "cancelled";
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+};
+
+type PublicSchema = Database["public"];
+
+export type Tables<T extends keyof PublicSchema["Tables"]> = PublicSchema["Tables"][T]["Row"];
+export type TablesInsert<T extends keyof PublicSchema["Tables"]> = PublicSchema["Tables"][T]["Insert"];
+export type TablesUpdate<T extends keyof PublicSchema["Tables"]> = PublicSchema["Tables"][T]["Update"];
+export type Enums<T extends keyof PublicSchema["Enums"]> = PublicSchema["Enums"][T];
+
+/** Valores dos enums em runtime (mesmo formato do `Constants` gerado pelo Supabase CLI). */
+export const Constants = {
+  public: {
+    Enums: {
+      user_role: ["producer", "arisba_admin"],
+      nfe_status: ["active", "returned"],
+      appointment_destination: ["receiving_event", "fixed_unit"],
+      appointment_status: ["scheduled", "checked_in", "cancelled"],
+    },
+  },
+} as const satisfies {
+  public: { Enums: { [K in keyof PublicSchema["Enums"]]: readonly PublicSchema["Enums"][K][] } };
+};
+
+/** Tabelas do schema `public` (usado no teste de consistência com as migrations). */
+export const PUBLIC_TABLES = [
+  "profiles",
+  "nfe_records",
+  "nfe_alert_logs",
+  "receiving_events",
+  "appointments",
+  "receipts",
+  "push_subscriptions",
+] as const satisfies readonly (keyof PublicSchema["Tables"])[];

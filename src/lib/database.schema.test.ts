@@ -1,0 +1,177 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { Constants, PUBLIC_TABLES, type Database } from "./database.types";
+
+/**
+ * Verificação estática das migrations (sem Docker/Postgres):
+ * lê os .sql, remove comentários e confere regras críticas de segurança.
+ */
+const MIGRATIONS_DIR = fileURLToPath(new URL("../../supabase/migrations/", import.meta.url));
+
+const migrationFiles = readdirSync(MIGRATIONS_DIR)
+  .filter((file) => file.endsWith(".sql"))
+  .sort();
+
+/** SQL de todas as migrations, sem comentários `--`, minúsculo e com espaços colapsados. */
+const sql = migrationFiles
+  .map((file) => readFileSync(`${MIGRATIONS_DIR}${file}`, "utf8"))
+  .join("\n")
+  .replace(/--[^\n]*/g, " ")
+  .toLowerCase()
+  .replace(/\s+/g, " ");
+
+function allMatches(pattern: RegExp): RegExpExecArray[] {
+  return [...sql.matchAll(pattern)];
+}
+
+/** Corpo de uma função `create [or replace] function public.<name>(...) ... as $$ ... $$`. */
+function functionDefinition(name: string): string {
+  const match = new RegExp(`create (?:or replace )?function public\\.${name}\\(\\)(.*?)\\$\\$(.*?)\\$\\$`).exec(sql);
+  if (!match) throw new Error(`Função public.${name} não encontrada nas migrations`);
+  return `${match[1] ?? ""} ${match[2] ?? ""}`;
+}
+
+interface Policy {
+  name: string;
+  table: string;
+  command: string;
+}
+
+const policies: Policy[] = allMatches(
+  /create policy (\w+) on ([\w.]+)(?: as \w+)?(?: for (select|insert|update|delete|all))?/g,
+).map((m) => ({ name: m[1] ?? "", table: m[2] ?? "", command: m[3] ?? "all" }));
+
+const createdTables = allMatches(/create table public\.(\w+)/g).map((m) => m[1]);
+
+describe("migrations: arquivos", () => {
+  it("existem as duas migrations do D03 em ordem", () => {
+    expect(migrationFiles).toEqual(["202611240001_initial_schema.sql", "202611240002_rls_and_storage.sql"]);
+  });
+});
+
+describe("migrations: tabelas e tipos", () => {
+  it("cria exatamente as 7 tabelas públicas tipadas em database.types.ts", () => {
+    expect([...createdTables].sort()).toEqual([...PUBLIC_TABLES].sort());
+  });
+
+  it("PUBLIC_TABLES cobre todas as tabelas do tipo Database", () => {
+    type PublicTable = (typeof PUBLIC_TABLES)[number];
+    const covered: Exclude<keyof Database["public"]["Tables"], PublicTable> extends never ? true : false = true;
+    expect(covered).toBe(true);
+  });
+
+  it.each(Object.entries(Constants.public.Enums))("enum %s igual ao SQL", (enumName, values) => {
+    const match = new RegExp(`create type public\\.${enumName} as enum \\(([^)]*)\\)`).exec(sql);
+    expect(match, `enum ${enumName} ausente no SQL`).not.toBeNull();
+    const sqlValues = (match?.[1] ?? "").split(",").map((v) => v.trim().replace(/'/g, ""));
+    expect(sqlValues).toEqual([...values]);
+  });
+
+  it("due_date é coluna gerada emission_date + 365", () => {
+    expect(sql).toContain("due_date date generated always as (emission_date + 365) stored");
+  });
+
+  it("índice único parcial evita NF-e duplicada por produtor", () => {
+    expect(sql).toMatch(
+      /create unique index \w+ on public\.nfe_records \(user_id, ch_nfe\) where ch_nfe is not null/,
+    );
+  });
+});
+
+describe("migrations: RLS", () => {
+  it.each([...PUBLIC_TABLES])("%s tem RLS habilitado", (table) => {
+    expect(sql).toContain(`alter table public.${table} enable row level security`);
+  });
+
+  it.each([...PUBLIC_TABLES])("%s tem ao menos uma policy explícita", (table) => {
+    expect(policies.some((p) => p.table === `public.${table}`)).toBe(true);
+  });
+
+  it("toda policy de public é restrita ao papel authenticated (nada para anon)", () => {
+    const declarations = allMatches(/create policy \w+ on public\.\w+ (.*?);/g).map((m) => m[1] ?? "");
+    expect(declarations.length).toBeGreaterThan(0);
+    for (const declaration of declarations) {
+      expect(declaration).toMatch(/\bto authenticated\b/);
+    }
+  });
+
+  it("nfe_alert_logs não tem policy de escrita (somente SELECT)", () => {
+    const alertPolicies = policies.filter((p) => p.table === "public.nfe_alert_logs");
+    expect(alertPolicies.length).toBeGreaterThan(0);
+    expect(alertPolicies.every((p) => p.command === "select")).toBe(true);
+  });
+
+  it("profiles não tem policy de INSERT/DELETE via API", () => {
+    const commands = policies.filter((p) => p.table === "public.profiles").map((p) => p.command);
+    expect(commands).not.toContain("insert");
+    expect(commands).not.toContain("delete");
+    expect(commands).not.toContain("all");
+  });
+
+  it("produtor só atualiza agendamento de 'scheduled' para 'cancelled'", () => {
+    expect(sql).toMatch(
+      /create policy appointments_update_own_cancel on public\.appointments for update to authenticated using \(user_id = \(select auth\.uid\(\)\) and status = 'scheduled'\) with check \(user_id = \(select auth\.uid\(\)\) and status = 'cancelled'\)/,
+    );
+    expect(sql).toMatch(/create trigger appointments_guard_update before update on public\.appointments/);
+  });
+});
+
+describe("migrations: funções SECURITY DEFINER", () => {
+  it("is_arisba_admin é STABLE, SECURITY DEFINER e fixa search_path = public", () => {
+    const definition = functionDefinition("is_arisba_admin");
+    expect(definition).toContain("stable");
+    expect(definition).toContain("security definer");
+    expect(definition).toContain("set search_path = public");
+    expect(definition).toContain("role = 'arisba_admin'");
+  });
+
+  it("handle_new_user é SECURITY DEFINER com search_path e cria perfil 'producer'", () => {
+    const definition = functionDefinition("handle_new_user");
+    expect(definition).toContain("security definer");
+    expect(definition).toContain("set search_path = public");
+    expect(definition).toContain("values (new.id, 'producer')");
+    expect(sql).toMatch(/create trigger on_auth_user_created after insert on auth\.users/);
+  });
+
+  it("toda função SECURITY DEFINER fixa o search_path", () => {
+    const definers = allMatches(/create (?:or replace )?function (public\.\w+)\(\)(.*?)\$\$/g).filter((m) =>
+      (m[2] ?? "").includes("security definer"),
+    );
+    expect(definers.length).toBeGreaterThan(0);
+    for (const m of definers) {
+      expect(m[2], `${m[1]} sem search_path`).toContain("set search_path = public");
+    }
+  });
+
+  it("trigger anti-escalação bloqueia troca de role por anon/authenticated", () => {
+    const definition = functionDefinition("prevent_profile_privilege_escalation");
+    expect(definition).not.toContain("security definer");
+    expect(definition).toContain("current_user in ('anon', 'authenticated')");
+    expect(definition).toContain("new.role is distinct from old.role");
+  });
+});
+
+describe("migrations: Storage", () => {
+  it.each([
+    ["receipts", 10485760],
+    ["nfe-photos", 5242880],
+  ] as const)("bucket %s é privado com limite de %i bytes", (bucket, limit) => {
+    expect(sql).toContain(`('${bucket}', '${bucket}', false, ${limit},`);
+  });
+
+  it("nenhum bucket é criado como público", () => {
+    expect(sql).not.toMatch(/insert into storage\.buckets[^;]*, true,/);
+  });
+
+  it("policies de storage.objects isolam pela pasta do usuário nos 4 comandos", () => {
+    const storagePolicies = policies.filter((p) => p.table === "storage.objects");
+    expect(storagePolicies.map((p) => p.command).sort()).toEqual(["delete", "insert", "select", "update"]);
+
+    const declarations = allMatches(/create policy \w+ on storage\.objects (.*?);/g).map((m) => m[1] ?? "");
+    for (const declaration of declarations) {
+      expect(declaration).toContain("(storage.foldername(name))[1] = (select auth.uid())::text");
+      expect(declaration).toContain("bucket_id in ('receipts', 'nfe-photos')");
+    }
+  });
+});
