@@ -70,6 +70,12 @@ export default async function InicioPage() {
             icon={<path d="M4 6h16v14H4zM4 10h16M9 3v4M15 3v4" {...stroke} />}
           />
           <ShortcutCard
+            href="/comprovantes"
+            title="Meus Comprovantes"
+            description="Comprovantes de devolução para a fiscalização da ADAB, mesmo sem internet."
+            icon={<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" {...stroke} />}
+          />
+          <ShortcutCard
             href="/guia"
             title="Guia de Preparo"
             description="Tríplice lavagem e separação. Funciona sem internet."

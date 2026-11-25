@@ -171,3 +171,42 @@ export const createReceivingEventSchema = z
   });
 export type CreateReceivingEventInput = z.input<typeof createReceivingEventSchema>;
 export type CreateReceivingEvent = z.output<typeof createReceivingEventSchema>;
+
+// ---------------------------------------------------------------------------
+// Comprovante de devolução
+// ---------------------------------------------------------------------------
+
+/** UUID opcional; string vazia vira `undefined`. */
+const optionalUuidSchema = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => (value ? value : undefined))
+  .pipe(z.uuid({ error: "Agendamento inválido." }).optional());
+
+/**
+ * Monta o schema do comprovante. Com `referenceDate` (hoje em America/Bahia),
+ * rejeita data de entrega futura.
+ */
+export function buildCreateReceiptSchema(referenceDate?: string) {
+  return z
+    .object({
+      deliveredAt: isoDateSchema,
+      appointmentId: optionalUuidSchema,
+      notes: optionalText(500),
+    })
+    .superRefine((receipt, ctx) => {
+      if (referenceDate !== undefined && receipt.deliveredAt > referenceDate) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["deliveredAt"],
+          message: "A data da entrega não pode ser futura.",
+        });
+      }
+    });
+}
+
+/** Schema estrutural (sem checagem de data futura). Use `buildCreateReceiptSchema(hoje)` no fluxo real. */
+export const createReceiptSchema = buildCreateReceiptSchema();
+export type CreateReceiptInput = z.input<typeof createReceiptSchema>;
+export type CreateReceipt = z.output<typeof createReceiptSchema>;

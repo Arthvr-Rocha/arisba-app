@@ -9,8 +9,19 @@ import {
   closeOfflineDb,
   deleteLocalNfeRecord,
   enqueueSyncOperation,
+  deleteLocalReceipt,
+  deleteReceiptBlob,
   getLocalAppointment,
   getLocalNfeRecord,
+  getLocalReceipt,
+  getReceiptBlob,
+  listCachedReceiptIds,
+  listLocalReceipts,
+  putLocalReceipt,
+  putLocalReceiptWithBlob,
+  putReceiptBlob,
+  replaceLocalReceipts,
+  type LocalReceipt,
   getMeta,
   listCachedReceivingEvents,
   listLocalAppointments,
@@ -57,12 +68,12 @@ afterEach(() => {
 });
 
 describe("openOfflineDb", () => {
-  it("cria o banco v3 com as 6 stores, keyPaths e índices", async () => {
+  it("cria o banco v4 com as 7 stores, keyPaths e índices", async () => {
     const db = await openOfflineDb();
     expect(db.name).toBe(OFFLINE_DB_NAME);
     expect(db.version).toBe(OFFLINE_DB_VERSION);
-    expect(OFFLINE_DB_VERSION).toBe(3);
-    expect(OFFLINE_STORES).toHaveLength(6);
+    expect(OFFLINE_DB_VERSION).toBe(4);
+    expect(OFFLINE_STORES).toHaveLength(7);
     expect([...db.objectStoreNames].sort()).toEqual([...OFFLINE_STORES].sort());
 
     const tx = db.transaction([...OFFLINE_STORES], "readonly");
@@ -75,6 +86,8 @@ describe("openOfflineDb", () => {
     expect([...tx.objectStore("receiving_events").indexNames]).toEqual(["by_event_date"]);
     expect(tx.objectStore("appointments").keyPath).toBe("id");
     expect([...tx.objectStore("appointments").indexNames]).toEqual(["by_scheduled_date"]);
+    expect(tx.objectStore("receipts").keyPath).toBe("id");
+    expect([...tx.objectStore("receipts").indexNames]).toEqual(["by_delivered_at"]);
     expect(tx.objectStore("receipt_blobs").keyPath).toBe("receiptId");
     expect(tx.objectStore("meta").keyPath).toBe("key");
     await tx.done;
@@ -89,8 +102,8 @@ describe("openOfflineDb", () => {
   });
 });
 
-describe("migração v1 → v3", () => {
-  it("numera a fila existente por createdAt, marca NF-e antigas como synced e cria appointments", async () => {
+describe("migração v1 → v4", () => {
+  it("numera a fila existente por createdAt, marca NF-e antigas como synced e cria appointments e receipts", async () => {
     await closeOfflineDb();
     await deleteDB(OFFLINE_DB_NAME);
 
@@ -122,6 +135,8 @@ describe("migração v1 → v3", () => {
     const next = await enqueueSyncOperation({ entity: "nfe_records", recordId: "x", operation: "create", payload: null });
     expect(next.seq).toBe(3);
     expect((await openOfflineDb()).objectStoreNames.contains("appointments")).toBe(true);
+    expect((await openOfflineDb()).objectStoreNames.contains("receipts")).toBe(true);
+    expect((await openOfflineDb()).version).toBe(4);
   });
 });
 
@@ -290,6 +305,62 @@ describe("nfe_records", () => {
   });
 });
 
+describe("receipts e receipt_blobs", () => {
+  function receipt(id: string, deliveredAt: string, userId = USER_A, createdAt = "2026-11-01T00:00:00Z"): LocalReceipt {
+    return {
+      id,
+      user_id: userId,
+      appointment_id: null,
+      delivered_at: deliveredAt,
+      storage_path: `${userId}/${id}.jpg`,
+      mime_type: "image/jpeg",
+      file_size_bytes: 1234,
+      notes: null,
+      created_at: createdAt,
+    };
+  }
+  const pdf = () => new Blob(["%PDF-1.4"], { type: "application/pdf" });
+
+  it("lista só do usuário, do mais recente ao mais antigo", async () => {
+    await putLocalReceipt(receipt("old", "2026-01-10"));
+    await putLocalReceipt(receipt("new", "2026-11-20"));
+    await putLocalReceipt(receipt("same-day-later", "2026-11-20", USER_A, "2026-11-21T00:00:00Z"));
+    await putLocalReceipt(receipt("foreign", "2026-11-25", USER_B));
+    expect((await listLocalReceipts(USER_A)).map((r) => r.id)).toEqual(["same-day-later", "new", "old"]);
+  });
+
+  it("grava metadado + binário juntos e lista os ids salvos no aparelho", async () => {
+    await putLocalReceiptWithBlob(receipt("r1", "2026-11-20"), pdf());
+    expect(await getLocalReceipt("r1")).toBeDefined();
+    const stored = await getReceiptBlob("r1");
+    expect(stored?.mimeType).toBe("image/jpeg");
+    expect(await stored?.blob.text()).toBe("%PDF-1.4");
+    expect(await listCachedReceiptIds()).toEqual(["r1"]);
+  });
+
+  it("excluir o comprovante apaga também o binário", async () => {
+    await putLocalReceiptWithBlob(receipt("r1", "2026-11-20"), pdf());
+    await deleteLocalReceipt("r1");
+    expect(await getLocalReceipt("r1")).toBeUndefined();
+    expect(await getReceiptBlob("r1")).toBeUndefined();
+  });
+
+  it("replaceLocalReceipts troca a lista e remove binários de comprovantes excluídos no servidor", async () => {
+    await putLocalReceiptWithBlob(receipt("kept", "2026-11-20"), pdf());
+    await putLocalReceiptWithBlob(receipt("gone", "2026-11-19"), pdf());
+    await replaceLocalReceipts(USER_A, [receipt("kept", "2026-11-20"), receipt("fresh", "2026-11-21"), receipt("x", "2026-11-22", USER_B)]);
+    expect((await listLocalReceipts(USER_A)).map((r) => r.id)).toEqual(["fresh", "kept"]);
+    expect(await listCachedReceiptIds()).toEqual(["kept"]);
+  });
+
+  it("putReceiptBlob / deleteReceiptBlob isolados", async () => {
+    await putReceiptBlob("solo", pdf(), "application/pdf");
+    expect((await getReceiptBlob("solo"))?.mimeType).toBe("application/pdf");
+    await deleteReceiptBlob("solo");
+    expect(await listCachedReceiptIds()).toEqual([]);
+  });
+});
+
 describe("clearOfflineDb", () => {
   it("esvazia todas as stores sem apagar a estrutura", async () => {
     const db = await openOfflineDb();
@@ -302,6 +373,17 @@ describe("clearOfflineDb", () => {
     });
     await setMeta("last_sync", "2026-11-24T00:00:00Z");
     await enqueueSyncOperation({ entity: "receipts", recordId: "r1", operation: "create", payload: {} });
+    await putLocalReceipt({
+      id: "r1",
+      user_id: USER_A,
+      appointment_id: null,
+      delivered_at: "2026-11-20",
+      storage_path: `${USER_A}/r1.pdf`,
+      mime_type: "application/pdf",
+      file_size_bytes: 3,
+      notes: null,
+      created_at: "x",
+    });
 
     await clearOfflineDb();
 

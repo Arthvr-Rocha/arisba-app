@@ -21,7 +21,7 @@ export async function resolveOfflineUserId(getSessionUserId: () => Promise<strin
 }
 
 /** Pede ao Service Worker para guardar a casca (HTML sem PII) de uma página autenticada. */
-export function requestShellCache(path: "/prazos" | "/agenda"): void {
+export function requestShellCache(path: "/prazos" | "/agenda" | "/comprovantes"): void {
   if (typeof navigator === "undefined" || !navigator.onLine) return;
   navigator.serviceWorker?.controller?.postMessage({ type: "CACHE_SHELL", path });
 }

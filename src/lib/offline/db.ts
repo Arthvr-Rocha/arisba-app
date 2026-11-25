@@ -15,9 +15,10 @@ import type { Json, Tables } from "@/lib/database.types";
  * v2 (D06): `sync_queue.seq` monotônico + índice `by_seq` (FIFO estrito) e
  *           `recordId`; `nfe_records` ganha `syncStatus`/`syncError`.
  * v3 (D07): store `appointments` (agendamentos do produtor + snapshot do RI).
+ * v4 (D08): store `receipts` (metadados dos comprovantes; binários em `receipt_blobs`).
  */
 export const OFFLINE_DB_NAME = "arisba-offline";
-export const OFFLINE_DB_VERSION = 3;
+export const OFFLINE_DB_VERSION = 4;
 
 export type SyncEntity = "nfe_records" | "appointments" | "receipts" | "profiles";
 export type SyncOperationType = "create" | "update" | "mark_returned" | "delete";
@@ -56,6 +57,9 @@ export type LocalAppointment = Tables<"appointments"> & {
   event: AppointmentEventSnapshot | null;
 };
 
+/** Comprovante de devolução como guardado no aparelho (linha de `public.receipts`). */
+export type LocalReceipt = Tables<"receipts">;
+
 export interface ReceiptBlobRecord {
   receiptId: string;
   blob: Blob;
@@ -90,6 +94,11 @@ export interface ArisbaOfflineSchema extends DBSchema {
     value: LocalAppointment;
     indexes: { by_scheduled_date: string };
   };
+  receipts: {
+    key: string;
+    value: LocalReceipt;
+    indexes: { by_delivered_at: string };
+  };
   receipt_blobs: {
     key: string;
     value: ReceiptBlobRecord;
@@ -114,6 +123,7 @@ export const OFFLINE_STORES: readonly OfflineStoreName[] = [
   "sync_queue",
   "receiving_events",
   "appointments",
+  "receipts",
   "receipt_blobs",
   "meta",
 ];
@@ -197,6 +207,10 @@ function openVersionedDb(): Promise<OfflineDb> {
 
       if (oldVersion < 3) {
         db.createObjectStore("appointments", { keyPath: "id" }).createIndex("by_scheduled_date", "scheduled_date");
+      }
+
+      if (oldVersion < 4) {
+        db.createObjectStore("receipts", { keyPath: "id" }).createIndex("by_delivered_at", "delivered_at");
       }
     },
     ...connectionHandlers,
@@ -358,6 +372,90 @@ export async function listLocalAppointments(userId: string): Promise<LocalAppoin
   const db = await openOfflineDb();
   const rows = await db.getAllFromIndex("appointments", "by_scheduled_date");
   return rows.filter((row) => row.user_id === userId);
+}
+
+// ---------------------------------------------------------------------------
+// receipts + receipt_blobs (carteira de comprovantes)
+// ---------------------------------------------------------------------------
+
+/**
+ * Substitui os comprovantes guardados do usuário pela lista do servidor e
+ * apaga, na mesma transação, os binários de comprovantes que não existem mais.
+ */
+export async function replaceLocalReceipts(userId: string, rows: readonly LocalReceipt[]): Promise<void> {
+  const db = await openOfflineDb();
+  const tx = db.transaction(["receipts", "receipt_blobs"], "readwrite");
+  const receipts = tx.objectStore("receipts");
+  const blobs = tx.objectStore("receipt_blobs");
+  const keep = rows.filter((row) => row.user_id === userId);
+  const keepIds = new Set(keep.map((row) => row.id));
+
+  await receipts.clear();
+  for (const row of keep) await receipts.put(row);
+  for (const blobId of await blobs.getAllKeys()) {
+    if (!keepIds.has(blobId)) await blobs.delete(blobId);
+  }
+  await tx.done;
+}
+
+export async function putLocalReceipt(row: LocalReceipt): Promise<void> {
+  const db = await openOfflineDb();
+  await db.put("receipts", row);
+}
+
+/** Grava metadado e binário juntos (comprovante recém-enviado já abre offline). */
+export async function putLocalReceiptWithBlob(row: LocalReceipt, blob: Blob): Promise<void> {
+  const db = await openOfflineDb();
+  const tx = db.transaction(["receipts", "receipt_blobs"], "readwrite");
+  await tx.objectStore("receipts").put(row);
+  await tx
+    .objectStore("receipt_blobs")
+    .put({ receiptId: row.id, blob, mimeType: row.mime_type, cachedAt: new Date().toISOString() });
+  await tx.done;
+}
+
+export async function getLocalReceipt(id: string): Promise<LocalReceipt | undefined> {
+  const db = await openOfflineDb();
+  return db.get("receipts", id);
+}
+
+/** Remove o comprovante e o binário dele na mesma transação. */
+export async function deleteLocalReceipt(id: string): Promise<void> {
+  const db = await openOfflineDb();
+  const tx = db.transaction(["receipts", "receipt_blobs"], "readwrite");
+  await tx.objectStore("receipts").delete(id);
+  await tx.objectStore("receipt_blobs").delete(id);
+  await tx.done;
+}
+
+/** Comprovantes do usuário, do mais recente ao mais antigo (data de entrega, depois criação). */
+export async function listLocalReceipts(userId: string): Promise<LocalReceipt[]> {
+  const db = await openOfflineDb();
+  const rows = await db.getAll("receipts");
+  return rows
+    .filter((row) => row.user_id === userId)
+    .sort((a, b) => b.delivered_at.localeCompare(a.delivered_at) || b.created_at.localeCompare(a.created_at));
+}
+
+export async function putReceiptBlob(receiptId: string, blob: Blob, mimeType: string): Promise<void> {
+  const db = await openOfflineDb();
+  await db.put("receipt_blobs", { receiptId, blob, mimeType, cachedAt: new Date().toISOString() });
+}
+
+export async function getReceiptBlob(receiptId: string): Promise<ReceiptBlobRecord | undefined> {
+  const db = await openOfflineDb();
+  return db.get("receipt_blobs", receiptId);
+}
+
+export async function deleteReceiptBlob(receiptId: string): Promise<void> {
+  const db = await openOfflineDb();
+  await db.delete("receipt_blobs", receiptId);
+}
+
+/** Ids dos comprovantes cujo arquivo já está salvo no aparelho (abre em modo avião). */
+export async function listCachedReceiptIds(): Promise<string[]> {
+  const db = await openOfflineDb();
+  return db.getAllKeys("receipt_blobs");
 }
 
 // ---------------------------------------------------------------------------

@@ -7,11 +7,11 @@
  * - Cache estático (arisba-static-*): páginas PÚBLICAS (/guia, /offline),
  *   manifest, ícones, logo (/brand/*) e /_next/static/*.
  * - Cache de cascas (arisba-shell-*): páginas autenticadas cujo HTML NÃO tem
- *   dados pessoais (/prazos, /agenda). Os dados vêm do IndexedDB no aparelho.
+ *   dados pessoais (/prazos, /agenda, /comprovantes). Os dados vêm do IndexedDB.
  *   Apagado no logout via mensagem CLEAR_USER_CACHES.
  * - /_next/static/*, /icons/* e /brand/*: cache-first (mudou o arquivo? suba CACHE_VERSION).
  * - Navegação para /guia e /offline: stale-while-revalidate.
- * - Navegação para cascas (/prazos, /agenda): network-first, guardando só 200 sem redirect.
+ * - Navegação para cascas (/prazos, /agenda, /comprovantes): network-first, só 200 sem redirect.
  * - Demais navegações: network-first sem guardar; sem rede → /offline.
  *
  * Versão por build: o app registra `/sw.js?build=<id>` (id único por `next build`).
@@ -31,7 +31,7 @@ const SHELL_CACHE_PREFIX = "arisba-shell-";
 
 const PUBLIC_PAGES = ["/guia", "/offline"];
 /** Páginas autenticadas sem PII no HTML (lista explícita, revisar a cada nova tela). */
-const SHELL_PAGES = ["/prazos", "/agenda"];
+const SHELL_PAGES = ["/prazos", "/agenda", "/comprovantes"];
 const PRECACHE_URLS = [
   ...PUBLIC_PAGES,
   "/manifest.webmanifest",

@@ -1,7 +1,7 @@
 # ORCHESTRATOR_HANDOFF.md — Projeto ARISBA Campo Limpo
 
 > **Instrução para o Orquestrador (Carbon / Antigravity):**
-> Você está assumindo a orquestração técnica deste repositório no início do **`D07` (Agenda de RIs, Unidade Fixa e Agendamentos)**.
+> Você está assumindo a orquestração técnica deste repositório no início do **`D09` (Alertas In-App + Web Push VAPID + Edge Function de Marcos 90/60/30/7d)**.
 > Leia primeiro o `CLAUDE.md` na raiz do projeto e siga estritamente o ciclo de execução por diff (`spec → clarify → plan → implement small diff → test → review → accept/reject → update state`).
 
 ---
@@ -27,32 +27,34 @@ Ciclo fechado por diff:
 
     phase: SPEC
     spec_version: 1.0-frozen
-    completed_diffs: [D01, D02, D03, D03-hotfix, D04, D05, D06, brand]
-    active_diff: D07
-    remaining_diffs: [D07, D08, D09, D10]
+    completed_diffs: [D01, D02, D03, D03-hotfix, D04, D05, D06, brand, D07, D08]
+    active_diff: D09
+    remaining_diffs: [D09, D10]
 
 ### Estado do Git e Ambiente Local
-- **GitHub (pushed):** `D01` a `D06`, `D03-hotfix` (`202611250001_explicit_grants.sql`) e `brand` (logo ARISBA + ícones da marca).
-- **Fora do git (ignorado/não rastreado intencionalmente):** `"arisba logo.png"` (arquivo fonte original de ~760 KB na raiz) e `.env.local` (ignorado no `.gitignore`).
+- **GitHub / Commitado:** `D01` a `D08` (incluindo `D03-hotfix` e `brand`).
+- **Fora do git (ignorado/não rastreado intencionalmente):** `"arisba logo.png"` (arquivo fonte original de ~760 KB na raiz), `.env.local` e `.claude/` (ignorados no `.gitignore`).
 - **Ambiente & Supabase Real:**
   - Projeto Supabase real criado e conectado via `.env.local` (URL + chave publishable; ignorado no `.gitignore`).
-  - `.claude/launch.json` adicionado ao `.gitignore`.
+  - `.claude/` adicionado ao `.gitignore` (config local e prompts de diff).
   - Migrations do `D03` **e** `202611250001_explicit_grants.sql` já aplicadas no Supabase real.
-- **Validação Manual Já Feita (Desktop / Chrome):**
-  - Integração com Supabase real validada e login de produtor funcionando.
-- **Pendência Registrada (Validação Manual do `D06` no Chrome):**
-  - Onboarding completo, cadastro de nota fiscal manual e pela webcam, ação "Marcar como devolvida" e uso offline de `/prazos`.
+- **Validação Manual Já Feita (Desktop / Chrome contra Supabase real):**
+  - Login de produtor e integração com Supabase real.
+  - **`D08` (`/comprovantes`) validado no Supabase real:** envio comprimido, armazenamento no Storage/banco, abertura sem internet (`receipt_blobs`) e exclusão funcionando.
+- **Pendências Registradas (Validação Manual no Chrome):**
+  - `D06`: cadastro de nota fiscal pela webcam, ação "Marcar como devolvida" e uso offline completo de `/prazos`.
+  - `D07`: listagem/filtro de RIs, agendamento em RI e Unidade Fixa, cancelamento e leitura offline de `/agenda`.
 
 ### Stack Instalada
 - **Core:** `next@16.4.6`, `react@19.3.1`, `typescript@6.0.3` (`strict: true`, `noUncheckedIndexedAccess: true`), `tailwindcss@4.3.5`, `zod@4.6.7`
 - **Backend/Auth:** `@supabase/supabase-js@2.119.2`, `@supabase/ssr@0.12.7`
-- **Offline/PWA:** `idb@8.0.4`, `fake-indexeddb@6.2.8` (dev), Service Worker manual em `public/sw.js` (`CACHE_VERSION = "v3"`, sem `next-pwa`/`serwist`)
+- **Offline/PWA:** `idb@8.0.4`, `fake-indexeddb@6.2.8` (dev), Service Worker manual em `public/sw.js` (`CACHE_VERSION = "v3"` + `?build=<id>` por deploy, sem `next-pwa`/`serwist`), IndexedDB `arisba-offline` `v4`
 - **Scanner (`D06`):** `@zxing/browser@^0.2.1` + `@zxing/library@^0.23.0`
-- **Qualidade:** `vitest@5.1.1` (258 testes passando), `eslint@9.39.5` (com regra própria `script` + `no-undef` para `public/sw.js`)
+- **Qualidade:** `vitest@5.1.1` (18 suítes / 353 testes passando), `eslint@9.39.5` (com regra própria `script` + `no-undef` para `public/sw.js`)
 
 ---
 
-## 3. Histórico de Diffs (`D01` a `D06` + `brand`)
+## 3. Histórico de Diffs (`D01` a `D08` + `brand`)
 
 | Diff | Status | Git | Entregáveis Principais |
 | :--- | :--- | :--- | :--- |
@@ -63,7 +65,9 @@ Ciclo fechado por diff:
 | **`D04`** | `ACCEPT` | No GitHub | Clients Supabase (`src/lib/supabase/`), `src/proxy.ts` (convenção Next 16), regras puras `src/lib/auth/routing.ts`, dupla proteção (`requireRouteAccess`), login Email/Senha + Magic Link (`/login`, `/auth/callback`, `/auth/signout`), onboarding (`/onboarding`) e `/inicio` + `/admin`. |
 | **`D05`** | `ACCEPT` | No GitHub | Manifest (`src/app/manifest.ts`), `public/sw.js`, `src/lib/offline/db.ts` (`arisba-offline` com `fake-indexeddb`), `/offline`, navegação mobile (`producer-bottom-nav.tsx`), `offline-banner.tsx` e Guia de Preparo estático/offline (`/guia`). |
 | **`D06`** | `ACCEPT` | No GitHub | Controle de Prazos (`/prazos`), scanner `chNFe` (QR/barcode) + fallback manual, fila FIFO (`by_seq` v2) e motor de sync offline (`IndexedDB <-> Supabase`), cache shell sem PII no `sw.js` e limpeza no logout. |
-| **`brand`** | `ACCEPT` | No GitHub | Logo oficial `public/brand/arisba-logo.png` (600x311), 4 ícones PNG RGB24 opacos com a folha da marca sobre fundo branco (`scripts/generate-brand-assets.ps1` via `System.Drawing`, removendo `scripts/generate-icons.mjs`), `<BrandLogo />` (`unoptimized`) em 7 páginas e `sw.js` `v3` com `/brand/*` em precache + cache-first. |
+| **`brand`** | `ACCEPT` | No GitHub | Logo oficial `public/brand/arisba-logo.png` (600x311), 4 ícones PNG RGB24 opacos com a folha da marca sobre fundo branco (`scripts/generate-brand-assets.ps1` via `System.Drawing`, removendo `scripts/generate-icons.mjs`), `<BrandLogo />` (`unoptimized`) em todas as páginas e `sw.js` `v3` com `/brand/*` em precache + cache-first. |
+| **`D07`** | `ACCEPT` | No GitHub (`c0486a5`) | Agenda (`/agenda` sem PII SSR): calendário de RIs por município, cartão da Unidade Fixa da ARISBA, agendamento por categoria e cancelamento (`scheduled → cancelled`), IndexedDB `v3` (`appointments` + compatibilidade forward com `VersionError`), `<dialog>` nativo (`ConfirmDialog`), SW por build (`/sw.js?build=<id>`) e helpers offline compartilhados (`resolveOfflineUserId`, `requestShellCache`, `useOnlineStatus`). |
+| **`D08`** | `ACCEPT` | Commitado | Carteira de Comprovantes (`/comprovantes` sem PII SSR): upload de foto comprimida via `<canvas>` (`<= 1600px`, JPEG `0.82` com fundo branco, zero deps) ou PDF (`<= 10 MB`) para `receipts/<uid>/...`, guarda mínima legal ADAB (+365d), IndexedDB `v4` (`receipts` + `receipt_blobs`) com abertura em modo avião, remoção de órfão no Storage em falha de `INSERT`, visualizador `<dialog>` com revogação segura de Object URL e barra inferior completa (5 abas). Validado no Supabase real. |
 
 ---
 
@@ -87,9 +91,11 @@ Ciclo fechado por diff:
    - `appointments` não permite `DELETE` via API (apenas cancelar `scheduled → cancelled` pelo produtor; admin faz `checked_in` e carimba `checked_in_at`/`checked_in_by` via trigger). RIs com agendamentos são desativados (`is_active = false`).
    - Storage isola arquivos na pasta `<auth.uid()>/...`.
 5. **Privacidade Offline & Compatibilidade iOS Safari:**
-   - **Nunca** colocar HTML com dados privados (PII) no Cache Storage do Service Worker. Páginas autenticadas offline (como `/prazos`) servem apenas casca sem PII; dados do produtor ficam no **IndexedDB** e são limpos no logout.
-   - `sw.js` (`CACHE_VERSION = "v3"`) recria respostas com `cleanResponse` para evitar erro de redirect no Safari, serve `/brand/*` e `/icons/*` em `cacheFirst`, ignora requisições RSC (`?_rsc=`), ignora métodos não-GET e ignora outras origens (Supabase).
+   - **Nunca** colocar HTML com dados privados (PII) no Cache Storage do Service Worker. Páginas autenticadas offline (`/prazos`, `/agenda`, e no `D08` `/comprovantes`) servem apenas casca sem PII; dados do produtor ficam no **IndexedDB** e são limpos no logout.
+   - O app registra `/sw.js?build=<id>` (`next.config.ts` + `pwa-register.tsx`) isolando `SHELL_CACHE` por build (`arisba-shell-v3-<BUILD_ID>`), recriando respostas com `cleanResponse` no Safari, servindo `/brand/*` e `/icons/*` em `cacheFirst`, ignorando requisições RSC (`?_rsc=`), métodos não-GET e outras origens (Supabase).
+   - `openOfflineDb()` em `db.ts` tolera `VersionError` abrindo a versão existente caso uma aba antiga rode contra schema mais novo; toda nova store deve entrar em `OFFLINE_STORES` para limpeza no logout.
    - `<BrandLogo />` mantém `unoptimized` para carregar `/brand/arisba-logo.png` diretamente do cache do SW sem depender de `/_next/image` online.
+   - Diálogos de confirmação usam `useConfirmDialog()` (`src/components/confirm-dialog.tsx`) em vez de `window.confirm`.
    - Ícones PNG permanecem RGB opacos (iOS pinta transparência de preto).
    - Toda barra fixa/banner respeita `env(safe-area-inset-*)` e alvos de toque `>= 48px`.
 
@@ -99,6 +105,7 @@ Ciclo fechado por diff:
 
 ### Pendências de Validação Manual
 - **`D06` no Chrome (contra Supabase real):** onboarding completo, cadastro de nota fiscal manual e pela webcam, ação "Marcar como devolvida" e uso offline de `/prazos`.
+- **`D07` no Chrome (contra Supabase real):** filtro de RIs por município, agendamento em RI e na Unidade Fixa, cancelamento e leitura offline de `/agenda`.
 
 ### Tech Debt Rastreado
 - **`D09` (Push em celular compartilhado):** `push_subscriptions.endpoint` possui `UNIQUE` global. No `D09`, implementar RPC `SECURITY DEFINER` (ou rota server-side) para reatribuir o `endpoint` ao usuário logado sem falhar por RLS.
@@ -106,21 +113,9 @@ Ciclo fechado por diff:
 
 ---
 
-## 6. Roadmap Restante (`D07` a `D10`)
+## 6. Roadmap Restante (`D09` a `D10`)
 
-- **`D07` (ATIVO) — Agenda de RIs, Unidade Fixa e Agendamentos (`/agenda`):**
-  - Listagem de `receiving_events` filtrada por município (com cache offline em IndexedDB), card fixo com endereço/horário da Unidade Fixa da ARISBA e formulário de agendamento (volumes por `lavaveis`, `nao_lavaveis`, `tampas_secundarias`, soma `> 0`, validação de data igual à do RI).
-  - Listagem e cancelamento (`scheduled → cancelled`) dos próprios agendamentos.
-  - Casca SSR sem PII para suporte offline consistente com `/prazos`.
-  - Ativar item **Agenda** na `producer-bottom-nav.tsx` e atalho em `/inicio`.
-
-- **`D08` — Carteira de Comprovantes Offline (`/comprovantes`):**
-  - Upload de foto/PDF (compressão client-side para imagens) para o bucket privado `receipts/<uid>/...` + registro em `public.receipts` (com vínculo opcional a um `appointment` do próprio usuário).
-  - Cache binário local em `receipt_blobs` (IndexedDB) para visualização garantida em modo avião durante fiscalização da ADAB.
-  - Reutilizar o componente de upload comprimido para foto opcional da NF-e (`nfe-photos/<uid>/...`), se mantido enxuto.
-  - Ativar item **Comprovantes** na `producer-bottom-nav.tsx`.
-
-- **`D09` — Alertas In-App + Web Push (VAPID) + Cron Edge Function:**
+- **`D09` (ATIVO) — Alertas In-App + Web Push (VAPID) + Cron Edge Function:**
   - Banner in-app de prazos críticos (`<= 30d` e vencidos).
   - Opt-in Web Push com instrução amigável no iOS (exige app instalado na Tela de Início).
   - Resolver reatribuição de `push_subscriptions.endpoint` via RPC/server-side para celulares compartilhados.

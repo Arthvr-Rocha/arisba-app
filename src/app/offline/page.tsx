@@ -53,6 +53,13 @@ export default function OfflinePage() {
         </a>
 
         <a
+          href="/comprovantes"
+          className="flex min-h-12 items-center justify-center rounded-lg border-2 border-green-900 px-4 text-lg font-semibold text-green-950 hover:bg-green-50 focus:outline-none focus:ring-4 focus:ring-green-900/30"
+        >
+          Ver meus comprovantes salvos no aparelho
+        </a>
+
+        <a
           href="/guia"
           className="flex min-h-12 items-center justify-center rounded-lg border-2 border-green-900 px-4 text-lg font-semibold text-green-950 hover:bg-green-50 focus:outline-none focus:ring-4 focus:ring-green-900/30"
         >

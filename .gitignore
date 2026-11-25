@@ -9,5 +9,5 @@ next-env.d.ts
 npm-debug.log*
 .DS_Store
 
-# Config local de preview do Claude
-.claude/launch.json
+# Config e prompts locais do Claude
+.claude/
