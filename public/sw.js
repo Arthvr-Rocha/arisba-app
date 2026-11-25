@@ -7,25 +7,31 @@
  * - Cache estático (arisba-static-*): páginas PÚBLICAS (/guia, /offline),
  *   manifest, ícones, logo (/brand/*) e /_next/static/*.
  * - Cache de cascas (arisba-shell-*): páginas autenticadas cujo HTML NÃO tem
- *   dados pessoais (hoje: /prazos). Os dados vêm do IndexedDB no aparelho.
+ *   dados pessoais (/prazos, /agenda). Os dados vêm do IndexedDB no aparelho.
  *   Apagado no logout via mensagem CLEAR_USER_CACHES.
  * - /_next/static/*, /icons/* e /brand/*: cache-first (mudou o arquivo? suba CACHE_VERSION).
  * - Navegação para /guia e /offline: stale-while-revalidate.
- * - Navegação para cascas (/prazos): network-first, guardando só 200 sem redirect.
+ * - Navegação para cascas (/prazos, /agenda): network-first, guardando só 200 sem redirect.
  * - Demais navegações: network-first sem guardar; sem rede → /offline.
+ *
+ * Versão por build: o app registra `/sw.js?build=<id>` (id único por `next build`).
+ * Cada deploy reinstala o SW: o precache baixa de novo /guia e /offline e as
+ * cascas de builds anteriores são apagadas (HTML antigo + JS antigo poderia,
+ * por exemplo, abrir o IndexedDB numa versão já ultrapassada).
  *
  * Ao mudar este arquivo de forma incompatível, suba CACHE_VERSION.
  */
 
 // v3: ícones trocados pela folha da marca + logo em /brand/.
 const CACHE_VERSION = "v3";
+const BUILD_ID = new URL(self.location.href).searchParams.get("build") || "sem-build";
 const STATIC_CACHE = `arisba-static-${CACHE_VERSION}`;
-const SHELL_CACHE = `arisba-shell-${CACHE_VERSION}`;
+const SHELL_CACHE = `arisba-shell-${CACHE_VERSION}-${BUILD_ID}`;
 const SHELL_CACHE_PREFIX = "arisba-shell-";
 
 const PUBLIC_PAGES = ["/guia", "/offline"];
 /** Páginas autenticadas sem PII no HTML (lista explícita, revisar a cada nova tela). */
-const SHELL_PAGES = ["/prazos"];
+const SHELL_PAGES = ["/prazos", "/agenda"];
 const PRECACHE_URLS = [
   ...PUBLIC_PAGES,
   "/manifest.webmanifest",

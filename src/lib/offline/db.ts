@@ -14,9 +14,10 @@ import type { Json, Tables } from "@/lib/database.types";
  * v1 (D05): stores base.
  * v2 (D06): `sync_queue.seq` monotônico + índice `by_seq` (FIFO estrito) e
  *           `recordId`; `nfe_records` ganha `syncStatus`/`syncError`.
+ * v3 (D07): store `appointments` (agendamentos do produtor + snapshot do RI).
  */
 export const OFFLINE_DB_NAME = "arisba-offline";
-export const OFFLINE_DB_VERSION = 2;
+export const OFFLINE_DB_VERSION = 3;
 
 export type SyncEntity = "nfe_records" | "appointments" | "receipts" | "profiles";
 export type SyncOperationType = "create" | "update" | "mark_returned" | "delete";
@@ -42,6 +43,17 @@ export type LocalSyncStatus = "synced" | "pending" | "error";
 export type LocalNfeRecord = Tables<"nfe_records"> & {
   syncStatus: LocalSyncStatus;
   syncError?: string;
+};
+
+/** Dados do RI guardados junto com o agendamento (para exibir offline). */
+export type AppointmentEventSnapshot = Pick<
+  Tables<"receiving_events">,
+  "municipality" | "location_name" | "address" | "event_date" | "start_time" | "end_time"
+>;
+
+/** Agendamento como guardado no aparelho. `event` é null para Unidade Fixa ou RI indisponível. */
+export type LocalAppointment = Tables<"appointments"> & {
+  event: AppointmentEventSnapshot | null;
 };
 
 export interface ReceiptBlobRecord {
@@ -73,6 +85,11 @@ export interface ArisbaOfflineSchema extends DBSchema {
     value: Tables<"receiving_events">;
     indexes: { by_event_date: string };
   };
+  appointments: {
+    key: string;
+    value: LocalAppointment;
+    indexes: { by_scheduled_date: string };
+  };
   receipt_blobs: {
     key: string;
     value: ReceiptBlobRecord;
@@ -96,6 +113,7 @@ export const OFFLINE_STORES: readonly OfflineStoreName[] = [
   "nfe_records",
   "sync_queue",
   "receiving_events",
+  "appointments",
   "receipt_blobs",
   "meta",
 ];
@@ -107,11 +125,46 @@ export function isOfflineDbAvailable(): boolean {
   return typeof indexedDB !== "undefined";
 }
 
-/** Abre (uma vez por página) o banco versionado, migrando versões antigas. */
+const connectionHandlers = {
+  blocking() {
+    // Outra aba precisa de uma versão nova: libera a conexão.
+    void closeOfflineDb();
+  },
+  terminated() {
+    dbPromise = null;
+  },
+};
+
+function isVersionError(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { name?: unknown }).name === "VersionError";
+}
+
+/**
+ * Abre (uma vez por página) o banco versionado, migrando versões antigas.
+ *
+ * Se o aparelho já tem uma versão MAIS NOVA (ex.: uma tela de um build novo
+ * migrou o banco e uma casca antiga em cache abriu offline), abre a versão
+ * existente sem migrar: as versões só acrescentam stores/índices, então a
+ * leitura das stores conhecidas continua válida.
+ */
 export function openOfflineDb(): Promise<OfflineDb> {
   if (!isOfflineDbAvailable()) return Promise.reject(new Error("IndexedDB indisponível neste navegador."));
 
-  dbPromise ??= openDB<ArisbaOfflineSchema>(OFFLINE_DB_NAME, OFFLINE_DB_VERSION, {
+  dbPromise ??= openVersionedDb()
+    .catch((error: unknown) => {
+      if (!isVersionError(error)) throw error;
+      return openDB<ArisbaOfflineSchema>(OFFLINE_DB_NAME, undefined, connectionHandlers);
+    })
+    .catch((error: unknown) => {
+      dbPromise = null;
+      throw error;
+    });
+
+  return dbPromise;
+}
+
+function openVersionedDb(): Promise<OfflineDb> {
+  return openDB<ArisbaOfflineSchema>(OFFLINE_DB_NAME, OFFLINE_DB_VERSION, {
     async upgrade(db, oldVersion, _newVersion, tx) {
       if (oldVersion < 1) {
         db.createObjectStore("nfe_records", { keyPath: "id" }).createIndex("by_due_date", "due_date");
@@ -141,20 +194,13 @@ export function openOfflineDb(): Promise<OfflineDb> {
           nfeCursor = await nfeCursor.continue();
         }
       }
-    },
-    blocking() {
-      // Outra aba precisa de uma versão nova: libera a conexão.
-      void closeOfflineDb();
-    },
-    terminated() {
-      dbPromise = null;
-    },
-  }).catch((error: unknown) => {
-    dbPromise = null;
-    throw error;
-  });
 
-  return dbPromise;
+      if (oldVersion < 3) {
+        db.createObjectStore("appointments", { keyPath: "id" }).createIndex("by_scheduled_date", "scheduled_date");
+      }
+    },
+    ...connectionHandlers,
+  });
 }
 
 /** Fecha a conexão atual (a próxima chamada reabre). */
@@ -265,6 +311,53 @@ export async function putManyLocalNfeRecords(records: readonly LocalNfeRecord[])
 export async function deleteLocalNfeRecord(id: string): Promise<void> {
   const db = await openOfflineDb();
   await db.delete("nfe_records", id);
+}
+
+// ---------------------------------------------------------------------------
+// receiving_events (calendário de RIs, cache somente leitura)
+// ---------------------------------------------------------------------------
+
+/** Substitui todo o cache de RIs pela lista mais recente do servidor. */
+export async function replaceCachedReceivingEvents(events: readonly Tables<"receiving_events">[]): Promise<void> {
+  const db = await openOfflineDb();
+  const tx = db.transaction("receiving_events", "readwrite");
+  await tx.store.clear();
+  await Promise.all([...events.map((event) => tx.store.put(event)), tx.done]);
+}
+
+/** RIs guardados, por data. */
+export async function listCachedReceivingEvents(): Promise<Tables<"receiving_events">[]> {
+  const db = await openOfflineDb();
+  return db.getAllFromIndex("receiving_events", "by_event_date");
+}
+
+// ---------------------------------------------------------------------------
+// appointments (agendamentos do produtor)
+// ---------------------------------------------------------------------------
+
+/** Substitui os agendamentos guardados do usuário (os de outros usuários são descartados). */
+export async function replaceLocalAppointments(userId: string, rows: readonly LocalAppointment[]): Promise<void> {
+  const db = await openOfflineDb();
+  const tx = db.transaction("appointments", "readwrite");
+  await tx.store.clear();
+  await Promise.all([...rows.filter((row) => row.user_id === userId).map((row) => tx.store.put(row)), tx.done]);
+}
+
+export async function putLocalAppointment(row: LocalAppointment): Promise<void> {
+  const db = await openOfflineDb();
+  await db.put("appointments", row);
+}
+
+export async function getLocalAppointment(id: string): Promise<LocalAppointment | undefined> {
+  const db = await openOfflineDb();
+  return db.get("appointments", id);
+}
+
+/** Agendamentos do usuário, por data agendada. */
+export async function listLocalAppointments(userId: string): Promise<LocalAppointment[]> {
+  const db = await openOfflineDb();
+  const rows = await db.getAllFromIndex("appointments", "by_scheduled_date");
+  return rows.filter((row) => row.user_id === userId);
 }
 
 // ---------------------------------------------------------------------------

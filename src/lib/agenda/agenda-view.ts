@@ -1,0 +1,80 @@
+import { isoWeekday } from "@/domain/appointments";
+import type { Tables } from "@/lib/database.types";
+import type { LocalAppointment } from "@/lib/offline/db";
+import { formatIsoDateBR } from "@/lib/nfe/deadline-view";
+
+/** Regras de exibição da agenda (puras, sem React). */
+
+const WEEKDAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"] as const;
+
+/** `2026-12-10` → `Quinta, 10/12/2026`. */
+export function formatWeekdayDate(iso: string): string {
+  return `${WEEKDAYS[isoWeekday(iso)]}, ${formatIsoDateBR(iso)}`;
+}
+
+/** `08:00:00` → `08:00`. */
+export function formatTime(time: string): string {
+  return time.slice(0, 5);
+}
+
+/** Compara municípios ignorando acento e caixa ("Ilhéus" = "ilheus"). */
+export function normalizeMunicipality(name: string): string {
+  return name
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .trim()
+    .toLowerCase();
+}
+
+/** Municípios presentes nos RIs, em ordem alfabética (pt-BR), sem repetição. */
+export function municipalitiesOf(events: readonly Pick<Tables<"receiving_events">, "municipality">[]): string[] {
+  const byKey = new Map<string, string>();
+  for (const event of events) {
+    const key = normalizeMunicipality(event.municipality);
+    if (key && !byKey.has(key)) byKey.set(key, event.municipality.trim());
+  }
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
+/** Filtra RIs por município; `null` = todos. */
+export function filterEventsByMunicipality<T extends Pick<Tables<"receiving_events">, "municipality">>(
+  events: readonly T[],
+  municipality: string | null,
+): T[] {
+  if (!municipality) return [...events];
+  const key = normalizeMunicipality(municipality);
+  return events.filter((event) => normalizeMunicipality(event.municipality) === key);
+}
+
+/**
+ * Município inicial do filtro: o do perfil, se houver RI nele; senão todos (`null`).
+ * Devolve o nome como aparece nos RIs.
+ */
+export function initialMunicipalityFilter(options: readonly string[], profileMunicipality: string | null): string | null {
+  if (!profileMunicipality) return null;
+  const key = normalizeMunicipality(profileMunicipality);
+  return options.find((option) => normalizeMunicipality(option) === key) ?? null;
+}
+
+/**
+ * Meus agendamentos: próximos agendados primeiro (data mais próxima), depois o
+ * histórico (entregues/cancelados/passados) do mais recente ao mais antigo.
+ */
+export function splitMyAppointments(
+  appointments: readonly LocalAppointment[],
+  today: string,
+): { upcoming: LocalAppointment[]; history: LocalAppointment[] } {
+  const upcoming = appointments
+    .filter((a) => a.status === "scheduled" && a.scheduled_date >= today)
+    .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date));
+  const history = appointments
+    .filter((a) => !(a.status === "scheduled" && a.scheduled_date >= today))
+    .sort((a, b) => b.scheduled_date.localeCompare(a.scheduled_date));
+  return { upcoming, history };
+}
+
+export const APPOINTMENT_STATUS_LABEL: Record<LocalAppointment["status"], string> = {
+  scheduled: "Agendado",
+  checked_in: "Entregue",
+  cancelled: "Cancelado",
+};

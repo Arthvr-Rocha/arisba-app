@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useConfirmDialog } from "@/components/confirm-dialog";
 import { todayInBahia } from "@/domain/deadlines";
 import { splitNfeRecords } from "@/lib/nfe/deadline-view";
 import type { LocalNfeRecord } from "@/lib/offline/db";
+import { requestShellCache } from "@/lib/offline/session-user";
 import { NewNfeForm } from "./new-nfe-form";
 import { NfeCard } from "./nfe-card";
 import { useNfeSync } from "./use-nfe-sync";
@@ -17,7 +19,7 @@ type Tab = "pending" | "returned";
 function usePrepareOffline() {
   useEffect(() => {
     if (!navigator.onLine) return;
-    navigator.serviceWorker?.controller?.postMessage({ type: "CACHE_SHELL", path: "/prazos" });
+    requestShellCache("/prazos");
 
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
     if (connection?.saveData) return;
@@ -79,20 +81,30 @@ export function PrazosView() {
   const { state, syncNow, createRecord, markReturned, removeRecord } = useNfeSync();
   const [tab, setTab] = useState<Tab>("pending");
   const [formOpen, setFormOpen] = useState(false);
+  const { confirm, dialog } = useConfirmDialog();
   usePrepareOffline();
 
   const today = todayInBahia();
   const { pending, returned } = splitNfeRecords(state.records, today);
   const visible = tab === "pending" ? pending : returned;
 
-  function confirmReturned(record: LocalNfeRecord) {
-    if (window.confirm("Confirmar que as embalagens desta nota foram devolvidas?")) void markReturned(record.id);
+  async function confirmReturned(record: LocalNfeRecord) {
+    const confirmed = await confirm({
+      title: "Marcar como devolvida?",
+      message: "Confirme que as embalagens desta nota já foram entregues na ARISBA.",
+      confirmLabel: "Sim, foram devolvidas",
+    });
+    if (confirmed) await markReturned(record.id);
   }
 
-  function confirmDelete(record: LocalNfeRecord) {
-    if (window.confirm("Excluir esta nota do controle de prazos? Esta ação não pode ser desfeita.")) {
-      void removeRecord(record.id);
-    }
+  async function confirmDelete(record: LocalNfeRecord) {
+    const confirmed = await confirm({
+      title: "Excluir esta nota?",
+      message: "Ela sai do controle de prazos. Esta ação não pode ser desfeita.",
+      confirmLabel: "Excluir nota",
+      tone: "danger",
+    });
+    if (confirmed) await removeRecord(record.id);
   }
 
   if (state.phase === "signed_out") {
@@ -176,11 +188,17 @@ export function PrazosView() {
         <ul className="flex flex-col gap-3">
           {visible.map((record) => (
             <li key={record.id}>
-              <NfeCard record={record} today={today} onMarkReturned={confirmReturned} onDelete={confirmDelete} />
+              <NfeCard
+                record={record}
+                today={today}
+                onMarkReturned={(item) => void confirmReturned(item)}
+                onDelete={(item) => void confirmDelete(item)}
+              />
             </li>
           ))}
         </ul>
       )}
+      {dialog}
     </div>
   );
 }

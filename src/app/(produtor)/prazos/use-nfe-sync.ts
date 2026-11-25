@@ -2,13 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CreateNfeRecordInput } from "@/domain/schemas";
-import { getMeta, setMeta, type LocalNfeRecord } from "@/lib/offline/db";
+import type { LocalNfeRecord } from "@/lib/offline/db";
 import { createSupabaseNfeRepository } from "@/lib/offline/nfe-repository";
+import { resolveOfflineUserId } from "@/lib/offline/session-user";
 import { NfeSyncService, type CreateNfeResult } from "@/lib/offline/sync";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-
-/** Último usuário logado neste aparelho (apagado no logout junto com o IndexedDB). */
-const LAST_USER_META_KEY = "session_user_id";
 
 export type NfeScreenPhase = "loading" | "ready" | "signed_out" | "unavailable";
 
@@ -19,23 +17,6 @@ export interface NfeSyncState {
   syncing: boolean;
   /** Última sincronização terminou por falta de rede. */
   waitingNetwork: boolean;
-}
-
-/**
- * Identifica o usuário sem depender de rede: sessão local do Supabase (cookie)
- * e, se ela não puder ser lida offline, o último usuário salvo no aparelho.
- */
-async function resolveUserId(getSessionUserId: () => Promise<string | null>): Promise<string | null> {
-  try {
-    const id = await getSessionUserId();
-    if (id) {
-      await setMeta(LAST_USER_META_KEY, id).catch(() => {});
-      return id;
-    }
-  } catch {
-    // offline com token expirado: segue para o fallback local
-  }
-  return (await getMeta<string>(LAST_USER_META_KEY).catch(() => undefined)) ?? null;
 }
 
 /** Estado e ações da tela de prazos: lê do IndexedDB e sincroniza quando há rede. */
@@ -87,7 +68,7 @@ export function useNfeSync() {
         setState((current) => ({ ...current, phase: "unavailable" }));
         return;
       }
-      const userId = await resolveUserId(async () => {
+      const userId = await resolveOfflineUserId(async () => {
         const { data } = await supabase.auth.getSession();
         return data.session?.user.id ?? null;
       });

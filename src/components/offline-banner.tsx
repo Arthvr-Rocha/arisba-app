@@ -1,22 +1,10 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-
-function subscribe(onChange: () => void) {
-  window.addEventListener("online", onChange);
-  window.addEventListener("offline", onChange);
-  return () => {
-    window.removeEventListener("online", onChange);
-    window.removeEventListener("offline", onChange);
-  };
-}
-
-const getOnline = () => navigator.onLine;
-const getServerOnline = () => true;
+import { useOnlineStatus } from "@/lib/offline/use-online-status";
 
 /** Faixa fixa no topo enquanto o aparelho estiver sem internet. */
 export function OfflineBanner() {
-  const online = useSyncExternalStore(subscribe, getOnline, getServerOnline);
+  const online = useOnlineStatus();
   if (online) return null;
 
   return (

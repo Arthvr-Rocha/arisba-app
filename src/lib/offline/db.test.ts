@@ -9,15 +9,22 @@ import {
   closeOfflineDb,
   deleteLocalNfeRecord,
   enqueueSyncOperation,
+  getLocalAppointment,
   getLocalNfeRecord,
   getMeta,
+  listCachedReceivingEvents,
+  listLocalAppointments,
   listLocalNfeRecords,
   listSyncQueue,
   openOfflineDb,
+  putLocalAppointment,
   putLocalNfeRecord,
   putManyLocalNfeRecords,
   removeSyncOperation,
+  replaceCachedReceivingEvents,
+  replaceLocalAppointments,
   setMeta,
+  type LocalAppointment,
   type LocalNfeRecord,
 } from "./db";
 
@@ -50,11 +57,12 @@ afterEach(() => {
 });
 
 describe("openOfflineDb", () => {
-  it("cria o banco v2 com as 5 stores, keyPaths e índices", async () => {
+  it("cria o banco v3 com as 6 stores, keyPaths e índices", async () => {
     const db = await openOfflineDb();
     expect(db.name).toBe(OFFLINE_DB_NAME);
     expect(db.version).toBe(OFFLINE_DB_VERSION);
-    expect(OFFLINE_DB_VERSION).toBe(2);
+    expect(OFFLINE_DB_VERSION).toBe(3);
+    expect(OFFLINE_STORES).toHaveLength(6);
     expect([...db.objectStoreNames].sort()).toEqual([...OFFLINE_STORES].sort());
 
     const tx = db.transaction([...OFFLINE_STORES], "readonly");
@@ -65,6 +73,8 @@ describe("openOfflineDb", () => {
     expect(tx.objectStore("sync_queue").index("by_seq").unique).toBe(true);
     expect(tx.objectStore("receiving_events").keyPath).toBe("id");
     expect([...tx.objectStore("receiving_events").indexNames]).toEqual(["by_event_date"]);
+    expect(tx.objectStore("appointments").keyPath).toBe("id");
+    expect([...tx.objectStore("appointments").indexNames]).toEqual(["by_scheduled_date"]);
     expect(tx.objectStore("receipt_blobs").keyPath).toBe("receiptId");
     expect(tx.objectStore("meta").keyPath).toBe("key");
     await tx.done;
@@ -79,8 +89,8 @@ describe("openOfflineDb", () => {
   });
 });
 
-describe("migração v1 → v2", () => {
-  it("numera a fila existente por createdAt e marca NF-e antigas como synced", async () => {
+describe("migração v1 → v3", () => {
+  it("numera a fila existente por createdAt, marca NF-e antigas como synced e cria appointments", async () => {
     await closeOfflineDb();
     await deleteDB(OFFLINE_DB_NAME);
 
@@ -111,6 +121,93 @@ describe("migração v1 → v2", () => {
     // Novas operações continuam a sequência.
     const next = await enqueueSyncOperation({ entity: "nfe_records", recordId: "x", operation: "create", payload: null });
     expect(next.seq).toBe(3);
+    expect((await openOfflineDb()).objectStoreNames.contains("appointments")).toBe(true);
+  });
+});
+
+describe("compatibilidade com versão mais nova no aparelho", () => {
+  it("abre sem erro quando o banco já está numa versão acima da do código (casca antiga offline)", async () => {
+    await closeOfflineDb();
+    // Simula um build futuro que migrou para v9 (mesmas stores + uma nova).
+    const future = await openOfflineDb();
+    future.close();
+    await closeOfflineDb();
+    const v9 = await openDB(OFFLINE_DB_NAME, 9, {
+      upgrade(db) {
+        db.createObjectStore("store_do_futuro", { keyPath: "id" });
+      },
+    });
+    await v9.put("nfe_records", nfeRecord("kept", "2026-05-01"));
+    v9.close();
+
+    const db = await openOfflineDb();
+    expect(db.version).toBe(9);
+    expect((await listLocalNfeRecords(USER_A)).map((r) => r.id)).toEqual(["kept"]);
+    await setMeta("ok", true);
+    expect(await getMeta("ok")).toBe(true);
+
+    // Volta ao estado normal para os próximos testes.
+    await closeOfflineDb();
+    await deleteDB(OFFLINE_DB_NAME);
+  });
+});
+
+describe("receiving_events e appointments", () => {
+  const event = {
+    id: "ev-1",
+    municipality: "Itabuna",
+    location_name: "Parque de Exposições",
+    address: "Av. Principal, s/n",
+    event_date: "2026-12-10",
+    start_time: "08:00:00",
+    end_time: "12:00:00",
+    notes: null,
+    is_active: true,
+    created_by: null,
+    created_at: "x",
+    updated_at: "x",
+  };
+
+  function appointment(id: string, scheduledDate: string, userId = USER_A): LocalAppointment {
+    return {
+      id,
+      user_id: userId,
+      destination_type: "fixed_unit",
+      receiving_event_id: null,
+      scheduled_date: scheduledDate,
+      vol_lavaveis: 1,
+      vol_nao_lavaveis: 0,
+      vol_tampas_secundarias: 0,
+      status: "scheduled",
+      checked_in_at: null,
+      checked_in_by: null,
+      notes: null,
+      created_at: "x",
+      updated_at: "x",
+      event: null,
+    };
+  }
+
+  it("substitui o cache de RIs inteiro e lista por data", async () => {
+    await replaceCachedReceivingEvents([{ ...event, id: "old", event_date: "2026-01-01" }]);
+    await replaceCachedReceivingEvents([
+      { ...event, id: "b", event_date: "2026-12-20" },
+      { ...event, id: "a", event_date: "2026-12-10" },
+    ]);
+    expect((await listCachedReceivingEvents()).map((e) => e.id)).toEqual(["a", "b"]);
+  });
+
+  it("guarda só os agendamentos do usuário, ordenados por data", async () => {
+    await replaceLocalAppointments(USER_A, [
+      appointment("late", "2026-12-20"),
+      appointment("early", "2026-12-01"),
+      appointment("foreign", "2026-12-05", USER_B),
+    ]);
+    expect((await listLocalAppointments(USER_A)).map((a) => a.id)).toEqual(["early", "late"]);
+    expect(await listLocalAppointments(USER_B)).toEqual([]);
+
+    await putLocalAppointment({ ...appointment("early", "2026-12-01"), status: "cancelled" });
+    expect((await getLocalAppointment("early"))?.status).toBe("cancelled");
   });
 });
 
