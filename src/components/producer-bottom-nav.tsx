@@ -30,7 +30,8 @@ const ITEMS: NavItem[] = [
     icon: <path d="M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h6" {...stroke} />,
   },
   {
-    kind: "soon",
+    kind: "link",
+    href: "/prazos",
     label: "Prazos",
     icon: <path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" {...stroke} />,
   },

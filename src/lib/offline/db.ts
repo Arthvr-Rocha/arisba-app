@@ -1,26 +1,48 @@
-import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import {
+  openDB,
+  type DBSchema,
+  type IDBPDatabase,
+  type IDBPObjectStore,
+  type StoreNames,
+} from "idb";
 import type { Json, Tables } from "@/lib/database.types";
 
 /**
  * Banco local do app (IndexedDB), fonte das leituras offline do produtor.
  * Ao mudar stores/índices: suba OFFLINE_DB_VERSION e trate a migração no `upgrade`.
+ *
+ * v1 (D05): stores base.
+ * v2 (D06): `sync_queue.seq` monotônico + índice `by_seq` (FIFO estrito) e
+ *           `recordId`; `nfe_records` ganha `syncStatus`/`syncError`.
  */
 export const OFFLINE_DB_NAME = "arisba-offline";
-export const OFFLINE_DB_VERSION = 1;
+export const OFFLINE_DB_VERSION = 2;
 
 export type SyncEntity = "nfe_records" | "appointments" | "receipts" | "profiles";
-export type SyncOperationType = "insert" | "update" | "delete";
+export type SyncOperationType = "create" | "update" | "mark_returned" | "delete";
 
-/** Mutação feita offline, aguardando envio ao Supabase (FIFO por `createdAt`). */
+/** Mutação feita offline, aguardando envio ao Supabase (FIFO por `seq`). */
 export interface SyncOperation {
   id: string;
+  /** Sequência monotônica dentro da fila: define a ordem de envio. */
+  seq: number;
   entity: SyncEntity;
+  /** Id do registro afetado (permite achar/cancelar as operações de um registro). */
+  recordId: string;
   operation: SyncOperationType;
   payload: Json;
-  /** ISO 8601 (UTC) — ordena a fila. */
+  /** ISO 8601 (UTC), apenas informativo. */
   createdAt: string;
   retryCount: number;
 }
+
+export type LocalSyncStatus = "synced" | "pending" | "error";
+
+/** NF-e como guardada no aparelho: linha do banco + estado de sincronização. */
+export type LocalNfeRecord = Tables<"nfe_records"> & {
+  syncStatus: LocalSyncStatus;
+  syncError?: string;
+};
 
 export interface ReceiptBlobRecord {
   receiptId: string;
@@ -38,13 +60,13 @@ export interface MetaRecord {
 export interface ArisbaOfflineSchema extends DBSchema {
   nfe_records: {
     key: string;
-    value: Tables<"nfe_records">;
+    value: LocalNfeRecord;
     indexes: { by_due_date: string };
   };
   sync_queue: {
     key: string;
     value: SyncOperation;
-    indexes: { by_created_at: string };
+    indexes: { by_created_at: string; by_seq: number };
   };
   receiving_events: {
     key: string;
@@ -62,7 +84,13 @@ export interface ArisbaOfflineSchema extends DBSchema {
 }
 
 export type OfflineDb = IDBPDatabase<ArisbaOfflineSchema>;
-export type OfflineStoreName = "nfe_records" | "sync_queue" | "receiving_events" | "receipt_blobs" | "meta";
+export type OfflineStoreName = StoreNames<ArisbaOfflineSchema>;
+type SyncQueueStore = IDBPObjectStore<
+  ArisbaOfflineSchema,
+  ArrayLike<OfflineStoreName>,
+  "sync_queue",
+  "readwrite" | "versionchange"
+>;
 
 export const OFFLINE_STORES: readonly OfflineStoreName[] = [
   "nfe_records",
@@ -79,18 +107,39 @@ export function isOfflineDbAvailable(): boolean {
   return typeof indexedDB !== "undefined";
 }
 
-/** Abre (uma vez por página) o banco versionado. */
+/** Abre (uma vez por página) o banco versionado, migrando versões antigas. */
 export function openOfflineDb(): Promise<OfflineDb> {
   if (!isOfflineDbAvailable()) return Promise.reject(new Error("IndexedDB indisponível neste navegador."));
 
   dbPromise ??= openDB<ArisbaOfflineSchema>(OFFLINE_DB_NAME, OFFLINE_DB_VERSION, {
-    upgrade(db, oldVersion) {
+    async upgrade(db, oldVersion, _newVersion, tx) {
       if (oldVersion < 1) {
         db.createObjectStore("nfe_records", { keyPath: "id" }).createIndex("by_due_date", "due_date");
         db.createObjectStore("sync_queue", { keyPath: "id" }).createIndex("by_created_at", "createdAt");
         db.createObjectStore("receiving_events", { keyPath: "id" }).createIndex("by_event_date", "event_date");
         db.createObjectStore("receipt_blobs", { keyPath: "receiptId" });
         db.createObjectStore("meta", { keyPath: "key" });
+      }
+
+      if (oldVersion < 2) {
+        // FIFO estrito: numera a fila existente na ordem de criação.
+        const queue = tx.objectStore("sync_queue");
+        queue.createIndex("by_seq", "seq", { unique: true });
+        let seq = 0;
+        let cursor = await queue.index("by_created_at").openCursor();
+        while (cursor) {
+          const op = cursor.value as Partial<SyncOperation>;
+          seq += 1;
+          await cursor.update({ ...cursor.value, seq, recordId: op.recordId ?? "" });
+          cursor = await cursor.continue();
+        }
+
+        // Registros da v1 (se houver) vieram do servidor.
+        let nfeCursor = await tx.objectStore("nfe_records").openCursor();
+        while (nfeCursor) {
+          if (!nfeCursor.value.syncStatus) await nfeCursor.update({ ...nfeCursor.value, syncStatus: "synced" });
+          nfeCursor = await nfeCursor.continue();
+        }
       }
     },
     blocking() {
@@ -136,33 +185,86 @@ export async function setMeta(key: string, value: Json): Promise<void> {
 
 export interface EnqueueSyncInput {
   entity: SyncEntity;
+  recordId: string;
   operation: SyncOperationType;
   payload: Json;
 }
 
-export async function enqueueSyncOperation(input: EnqueueSyncInput): Promise<SyncOperation> {
-  const db = await openOfflineDb();
+/**
+ * Adiciona à fila dentro de uma transação já aberta (para gravar registro e
+ * operação de forma atômica). O `seq` é o maior existente + 1, lido na mesma
+ * transação readwrite — sem colisão mesmo no mesmo milissegundo.
+ */
+export async function addToSyncQueue(store: SyncQueueStore, input: EnqueueSyncInput): Promise<SyncOperation> {
+  const last = await store.index("by_seq").openCursor(null, "prev");
   const operation: SyncOperation = {
     id: crypto.randomUUID(),
+    seq: (last?.value.seq ?? 0) + 1,
     entity: input.entity,
+    recordId: input.recordId,
     operation: input.operation,
     payload: input.payload,
     createdAt: new Date().toISOString(),
     retryCount: 0,
   };
-  await db.add("sync_queue", operation);
+  await store.add(operation);
   return operation;
 }
 
-/** Fila em ordem de criação (mais antiga primeiro). */
+export async function enqueueSyncOperation(input: EnqueueSyncInput): Promise<SyncOperation> {
+  const db = await openOfflineDb();
+  const tx = db.transaction("sync_queue", "readwrite");
+  const operation = await addToSyncQueue(tx.store, input);
+  await tx.done;
+  return operation;
+}
+
+/** Fila em ordem de envio (`seq` crescente). */
 export async function listSyncQueue(): Promise<SyncOperation[]> {
   const db = await openOfflineDb();
-  return db.getAllFromIndex("sync_queue", "by_created_at");
+  return db.getAllFromIndex("sync_queue", "by_seq");
 }
 
 export async function removeSyncOperation(id: string): Promise<void> {
   const db = await openOfflineDb();
   await db.delete("sync_queue", id);
+}
+
+export async function updateSyncOperation(operation: SyncOperation): Promise<void> {
+  const db = await openOfflineDb();
+  await db.put("sync_queue", operation);
+}
+
+// ---------------------------------------------------------------------------
+// nfe_records
+// ---------------------------------------------------------------------------
+
+/** NF-e locais do usuário (filtra por dono como defesa extra, caso a limpeza de logout falhe). */
+export async function listLocalNfeRecords(userId: string): Promise<LocalNfeRecord[]> {
+  const db = await openOfflineDb();
+  const records = await db.getAllFromIndex("nfe_records", "by_due_date");
+  return records.filter((record) => record.user_id === userId);
+}
+
+export async function getLocalNfeRecord(id: string): Promise<LocalNfeRecord | undefined> {
+  const db = await openOfflineDb();
+  return db.get("nfe_records", id);
+}
+
+export async function putLocalNfeRecord(record: LocalNfeRecord): Promise<void> {
+  const db = await openOfflineDb();
+  await db.put("nfe_records", record);
+}
+
+export async function putManyLocalNfeRecords(records: readonly LocalNfeRecord[]): Promise<void> {
+  const db = await openOfflineDb();
+  const tx = db.transaction("nfe_records", "readwrite");
+  await Promise.all([...records.map((record) => tx.store.put(record)), tx.done]);
+}
+
+export async function deleteLocalNfeRecord(id: string): Promise<void> {
+  const db = await openOfflineDb();
+  await db.delete("nfe_records", id);
 }
 
 // ---------------------------------------------------------------------------

@@ -4,19 +4,28 @@
  * Regras:
  * - Só intercepta GET da própria origem. Supabase e outras origens passam direto.
  * - Nunca intercepta nem guarda /auth/*, e nunca guarda redirects (3xx).
- * - Só guarda páginas PÚBLICAS (/guia, /offline). Páginas autenticadas não vão
- *   para o Cache Storage: dados do produtor offline ficam no IndexedDB.
- * - /_next/static/* e /icons/*: cache-first (arquivos com hash/imutáveis).
+ * - Cache estático (arisba-static-*): páginas PÚBLICAS (/guia, /offline),
+ *   manifest, ícones, logo (/brand/*) e /_next/static/*.
+ * - Cache de cascas (arisba-shell-*): páginas autenticadas cujo HTML NÃO tem
+ *   dados pessoais (hoje: /prazos). Os dados vêm do IndexedDB no aparelho.
+ *   Apagado no logout via mensagem CLEAR_USER_CACHES.
+ * - /_next/static/*, /icons/* e /brand/*: cache-first (mudou o arquivo? suba CACHE_VERSION).
  * - Navegação para /guia e /offline: stale-while-revalidate.
- * - Demais navegações: network-first; sem rede → página em cache ou /offline.
+ * - Navegação para cascas (/prazos): network-first, guardando só 200 sem redirect.
+ * - Demais navegações: network-first sem guardar; sem rede → /offline.
  *
  * Ao mudar este arquivo de forma incompatível, suba CACHE_VERSION.
  */
 
-const CACHE_VERSION = "v1";
+// v3: ícones trocados pela folha da marca + logo em /brand/.
+const CACHE_VERSION = "v3";
 const STATIC_CACHE = `arisba-static-${CACHE_VERSION}`;
+const SHELL_CACHE = `arisba-shell-${CACHE_VERSION}`;
+const SHELL_CACHE_PREFIX = "arisba-shell-";
 
 const PUBLIC_PAGES = ["/guia", "/offline"];
+/** Páginas autenticadas sem PII no HTML (lista explícita, revisar a cada nova tela). */
+const SHELL_PAGES = ["/prazos"];
 const PRECACHE_URLS = [
   ...PUBLIC_PAGES,
   "/manifest.webmanifest",
@@ -24,6 +33,7 @@ const PRECACHE_URLS = [
   "/icons/icon-512.png",
   "/icons/icon-512-maskable.png",
   "/icons/apple-touch-icon.png",
+  "/brand/arisba-logo.png",
 ];
 const OFFLINE_URL = "/offline";
 
@@ -53,26 +63,43 @@ function extractStaticAssets(html) {
   return [...assets];
 }
 
+/** Guarda os chunks referenciados por um HTML (melhor esforço). */
+async function cachePageAssets(html) {
+  const cache = await caches.open(STATIC_CACHE);
+  await Promise.all(
+    extractStaticAssets(html).map(async (asset) => {
+      if (await cache.match(asset)) return;
+      const response = await fetch(asset, { credentials: "same-origin" });
+      if (isCacheable(response)) await cache.put(asset, response);
+    }),
+  );
+}
+
 async function precache() {
   const cache = await caches.open(STATIC_CACHE);
   await Promise.all(
     PRECACHE_URLS.map(async (url) => {
       const response = await fetch(url, { cache: "reload", credentials: "same-origin" });
       if (!isCacheable(response)) throw new Error(`Precache falhou: ${url} (${response.status})`);
-
-      if (PUBLIC_PAGES.includes(url)) {
-        const html = await response.clone().text();
-        const assets = extractStaticAssets(html);
-        await Promise.all(
-          assets.map(async (asset) => {
-            const assetResponse = await fetch(asset, { credentials: "same-origin" });
-            if (isCacheable(assetResponse)) await cache.put(asset, assetResponse);
-          }),
-        );
-      }
+      if (PUBLIC_PAGES.includes(url)) await cachePageAssets(await response.clone().text());
       await cache.put(url, response);
     }),
   );
+}
+
+/** Busca e guarda a casca (somente 200 sem redirect: sessão válida e perfil completo). */
+async function cacheShell(path) {
+  if (!SHELL_PAGES.includes(path)) return;
+  const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
+  if (!isCacheable(response)) return;
+  await cachePageAssets(await response.clone().text());
+  const cache = await caches.open(SHELL_CACHE);
+  await cache.put(path, response);
+}
+
+async function clearUserCaches() {
+  const names = await caches.keys();
+  await Promise.all(names.filter((name) => name.startsWith(SHELL_CACHE_PREFIX)).map((name) => caches.delete(name)));
 }
 
 self.addEventListener("install", (event) => {
@@ -82,15 +109,27 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
+      const keep = new Set([STATIC_CACHE, SHELL_CACHE]);
       const names = await caches.keys();
       await Promise.all(
-        names
-          .filter((name) => name.startsWith("arisba-") && name !== STATIC_CACHE)
-          .map((name) => caches.delete(name)),
+        names.filter((name) => name.startsWith("arisba-") && !keep.has(name)).map((name) => caches.delete(name)),
       );
       await self.clients.claim();
     })(),
   );
+});
+
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (!data || typeof data !== "object") return;
+
+  if (data.type === "CLEAR_USER_CACHES") {
+    event.waitUntil(clearUserCaches());
+    return;
+  }
+  if (data.type === "CACHE_SHELL" && typeof data.path === "string") {
+    event.waitUntil(cacheShell(data.path).catch(() => undefined));
+  }
 });
 
 async function cacheFirst(request) {
@@ -124,15 +163,24 @@ async function staleWhileRevalidate(event, cacheKey) {
   return (await cache.match(OFFLINE_URL)) ?? Response.error();
 }
 
-async function networkFirstNavigation(request) {
+async function offlineFallback(pathname) {
+  if (SHELL_PAGES.includes(pathname)) {
+    const shell = await (await caches.open(SHELL_CACHE)).match(pathname);
+    if (shell) return shell;
+  }
+  return (await caches.match(OFFLINE_URL)) ?? Response.error();
+}
+
+async function networkFirstNavigation(event, pathname) {
   try {
-    const response = await fetch(request);
+    const response = await fetch(event.request);
+    if (SHELL_PAGES.includes(pathname) && isCacheable(response)) {
+      const copy = response.clone();
+      event.waitUntil(caches.open(SHELL_CACHE).then((cache) => cache.put(pathname, copy)));
+    }
     return await cleanResponse(response);
   } catch {
-    const url = new URL(request.url);
-    const cached = await caches.match(url.pathname);
-    if (cached) return cached;
-    return (await caches.match(OFFLINE_URL)) ?? Response.error();
+    return offlineFallback(pathname);
   }
 }
 
@@ -145,7 +193,11 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname === "/auth" || url.pathname.startsWith("/auth/")) return;
   if (url.pathname === "/sw.js") return;
 
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
+  if (
+    url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/icons/") ||
+    url.pathname.startsWith("/brand/")
+  ) {
     event.respondWith(cacheFirst(request));
     return;
   }
@@ -162,5 +214,5 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  event.respondWith(networkFirstNavigation(request));
+  event.respondWith(networkFirstNavigation(event, url.pathname));
 });

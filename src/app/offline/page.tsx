@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { BrandLogo } from "@/components/brand-logo";
 import { RetryButton } from "./retry-button";
 
 export const metadata: Metadata = { title: "Sem internet · ARISBA Campo Limpo" };
@@ -10,6 +11,8 @@ export const metadata: Metadata = { title: "Sem internet · ARISBA Campo Limpo" 
 export default function OfflinePage() {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-4 py-8">
+      <BrandLogo size="md" eager />
+
       <svg viewBox="0 0 64 64" aria-hidden="true" className="h-20 w-20 text-green-900">
         <path
           d="M8 26a34 34 0 0 1 48 0M16 34a22 22 0 0 1 32 0M24 42a10 10 0 0 1 16 0"
@@ -30,6 +33,13 @@ export default function OfflinePage() {
       </header>
 
       <RetryButton />
+
+      <a
+        href="/prazos"
+        className="flex min-h-12 items-center justify-center rounded-lg border-2 border-green-900 px-4 text-lg font-semibold text-green-950 hover:bg-green-50 focus:outline-none focus:ring-4 focus:ring-green-900/30"
+      >
+        Ver meus prazos salvos no aparelho
+      </a>
 
       <a
         href="/guia"
