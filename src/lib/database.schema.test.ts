@@ -45,8 +45,55 @@ const policies: Policy[] = allMatches(
 const createdTables = allMatches(/create table public\.(\w+)/g).map((m) => m[1]);
 
 describe("migrations: arquivos", () => {
-  it("existem as duas migrations do D03 em ordem", () => {
-    expect(migrationFiles).toEqual(["202611240001_initial_schema.sql", "202611240002_rls_and_storage.sql"]);
+  it("existem as migrations do D03 (+ GRANTs explícitos) em ordem", () => {
+    expect(migrationFiles).toEqual([
+      "202611240001_initial_schema.sql",
+      "202611240002_rls_and_storage.sql",
+      "202611250001_explicit_grants.sql",
+    ]);
+  });
+});
+
+describe("migrations: GRANTs explícitos", () => {
+  /** Privilégios concedidos a uma role por tabela, a partir dos `grant ... to <role>`. */
+  function grantsFor(role: string): Map<string, string> {
+    const result = new Map<string, string>();
+    for (const m of allMatches(/grant ([^;]*?) on table ([^;]*?) to ([^;]*?);/g)) {
+      const roles = (m[3] ?? "").split(",").map((r) => r.trim());
+      if (!roles.includes(role)) continue;
+      for (const table of (m[2] ?? "").split(",").map((t) => t.trim().replace(/^public\./, ""))) {
+        result.set(table, `${result.get(table) ?? ""} ${m[1] ?? ""}`.trim());
+      }
+    }
+    return result;
+  }
+
+  it("anon não recebe nenhum privilégio de tabela", () => {
+    expect(grantsFor("anon").size).toBe(0);
+    expect(sql).toMatch(/revoke all on table [^;]* from anon, authenticated;/);
+  });
+
+  it.each([...PUBLIC_TABLES])("authenticated tem privilégio declarado em %s", (table) => {
+    expect(grantsFor("authenticated").get(table)).toBeTruthy();
+  });
+
+  it("profiles: authenticated só atualiza campos do onboarding (nunca role/id)", () => {
+    const profileGrants = grantsFor("authenticated").get("profiles") ?? "";
+    expect(profileGrants).toContain("update (name, municipality, property_name, phone)");
+    expect(profileGrants).not.toMatch(/update\s*(,|$)/);
+    expect(profileGrants).not.toMatch(/\b(insert|delete|all)\b/);
+  });
+
+  it("nfe_alert_logs: authenticated só lê", () => {
+    expect(grantsFor("authenticated").get("nfe_alert_logs")).toBe("select");
+  });
+
+  it("appointments: sem DELETE pela API", () => {
+    expect(grantsFor("authenticated").get("appointments")).not.toMatch(/\bdelete\b/);
+  });
+
+  it.each([...PUBLIC_TABLES])("service_role tem acesso total a %s", (table) => {
+    expect(grantsFor("service_role").get(table)).toBe("all");
   });
 });
 
