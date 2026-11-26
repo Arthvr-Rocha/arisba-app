@@ -20,7 +20,7 @@ export default async function PrazosPage() {
       <main className="mx-auto flex w-full max-w-md flex-col gap-5 px-4 pb-32 pt-8">
         <header className="flex flex-col gap-1">
           <BrandLogo size="sm" eager className="mb-2" />
-          <p className="text-sm font-semibold uppercase tracking-wide text-green-800">Lei nº 14.785/2023</p>
+          <p className="text-sm font-semibold uppercase tracking-wide text-green-800">Lei Federal nº 14.785, de 27 de dezembro de 2023</p>
           <h1 className="text-3xl font-bold text-neutral-950">Meus Prazos</h1>
           <p className="text-base text-neutral-900">
             Devolva as embalagens em até 1 ano da emissão da nota fiscal de compra.

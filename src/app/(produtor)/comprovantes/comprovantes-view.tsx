@@ -78,7 +78,7 @@ export function ComprovantesView() {
     const confirmed = await confirm({
       title: "Excluir este comprovante?",
       message:
-        "O arquivo será apagado do aparelho e do servidor. Guarde o comprovante por pelo menos 1 ano para a fiscalização da ADAB.",
+        "O arquivo será apagado do aparelho e do servidor. Guarde o comprovante por pelo menos 1 ano para apresentar aos órgãos de fiscalização.",
       confirmLabel: "Excluir comprovante",
       tone: "danger",
     });

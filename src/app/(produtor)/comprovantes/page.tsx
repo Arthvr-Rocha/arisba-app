@@ -18,11 +18,11 @@ export default async function ComprovantesPage() {
       <main className="mx-auto flex w-full max-w-md flex-col gap-5 px-4 pb-32 pt-8">
         <header className="flex flex-col gap-1">
           <BrandLogo size="sm" eager className="mb-2" />
-          <p className="text-sm font-semibold uppercase tracking-wide text-green-800">Fiscalização ADAB</p>
+          <p className="text-sm font-semibold uppercase tracking-wide text-green-800">Órgãos de fiscalização</p>
           <h1 className="text-3xl font-bold text-neutral-950">Meus Comprovantes</h1>
           <p className="text-base text-neutral-900">
-            Guarde o comprovante de devolução por no mínimo 1 ano após a entrega. Os salvos no aparelho abrem mesmo sem
-            internet, para mostrar ao fiscal.
+            Guarde o comprovante de devolução por no mínimo 1 ano após a entrega, para apresentar, quando necessário, aos
+            órgãos de fiscalização. Os salvos no aparelho abrem mesmo sem internet.
           </p>
         </header>
         <ComprovantesView />

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { PackagingIcon } from "@/components/packaging-icon";
 import { totalVolume } from "@/domain/appointments";
 import type { CreateAppointmentInput } from "@/domain/schemas";
 import type { PackagingCategory, PackagingVolumes } from "@/domain/types";
@@ -149,10 +150,13 @@ export function AppointmentForm({ target, today, onSubmit, onDone, onCancel }: A
           <legend className="pb-1 text-base font-semibold text-neutral-950">Quantas embalagens você vai levar?</legend>
           {CATEGORIES.map(({ key, label, hint }) => (
             <div key={key} className="flex flex-col gap-2 rounded-lg border-2 border-neutral-200 p-3">
-              <label htmlFor={`vol-${key}`} className="flex flex-col">
-                <span className="text-base font-bold text-neutral-950">{label}</span>
-                <span className="text-sm text-neutral-800">{hint}</span>
-              </label>
+              <div className="flex items-start gap-3">
+                <PackagingIcon category={key} />
+                <label htmlFor={`vol-${key}`} className="flex flex-col">
+                  <span className="text-base font-bold text-neutral-950">{label}</span>
+                  <span className="text-sm text-neutral-800">{hint}</span>
+                </label>
+              </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"

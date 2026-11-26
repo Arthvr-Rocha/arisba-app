@@ -13,7 +13,7 @@ _Avoid_: Loja, revendedor (como usuário)
 
 **ADAB**:
 Agência de Defesa Agropecuária da Bahia; fiscaliza se o produtor devolveu as embalagens.
-_Avoid_: Fiscalização (como nome do órgão)
+_Avoid_: Fiscalização (como nome do órgão). Na interface do app, não citar a ADAB: usar "órgãos de fiscalização" (pedido da ARISBA).
 
 **inpEV**:
 Instituto que gere o Sistema Campo Limpo e dá a destinação final às embalagens recebidas.

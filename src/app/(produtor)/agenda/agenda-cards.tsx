@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { PackagingIcon } from "@/components/packaging-icon";
 import { APPOINTMENT_STATUS_LABEL, formatTime, formatWeekdayDate } from "@/lib/agenda/agenda-view";
 import { phoneHref, type FixedUnitInfo } from "@/lib/agenda/fixed-unit";
 import type { Tables } from "@/lib/database.types";
@@ -183,13 +184,16 @@ export function AppointmentCard({
       <dl className="grid grid-cols-3 gap-2 text-center">
         {(
           [
-            ["Laváveis", appointment.vol_lavaveis],
-            ["Não laváveis", appointment.vol_nao_lavaveis],
-            ["Tampas/caixas", appointment.vol_tampas_secundarias],
+            ["lavaveis", "Laváveis", appointment.vol_lavaveis],
+            ["nao_lavaveis", "Não laváveis", appointment.vol_nao_lavaveis],
+            ["tampas_secundarias", "Tampas/caixas", appointment.vol_tampas_secundarias],
           ] as const
-        ).map(([label, value]) => (
-          <div key={label} className="rounded-lg bg-neutral-100 p-2">
-            <dt className="text-xs font-semibold text-neutral-800">{label}</dt>
+        ).map(([category, label, value]) => (
+          <div key={category} className="rounded-lg bg-neutral-100 p-2">
+            <dt className="flex flex-col items-center text-xs font-semibold text-neutral-800">
+              <PackagingIcon category={category} className="h-8 w-8" />
+              {label}
+            </dt>
             <dd className="text-xl font-extrabold text-neutral-950">{value}</dd>
           </div>
         ))}

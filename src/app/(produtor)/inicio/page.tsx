@@ -75,7 +75,7 @@ export default async function InicioPage() {
           <ShortcutCard
             href="/comprovantes"
             title="Meus Comprovantes"
-            description="Comprovantes de devolução para a fiscalização da ADAB, mesmo sem internet."
+            description="Comprovantes de devolução para os órgãos de fiscalização, mesmo sem internet."
             icon={<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" {...stroke} />}
           />
           <ShortcutCard

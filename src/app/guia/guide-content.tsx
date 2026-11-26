@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { PACKAGING_ICON_PATHS } from "@/components/packaging-icon";
 import { getMeta, setMeta } from "@/lib/offline/db";
 
 /** Chave no `meta` do IndexedDB. Suba o sufixo se os ids dos passos mudarem. */
@@ -46,13 +47,7 @@ const SECTIONS: Section[] = [
         <Strong>luvas, óculos e avental</Strong>.
       </>
     ),
-    icon: (
-      <>
-        <path d="M14 10h12v5l5 5v26a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3V20l5-5z" {...iconStroke} />
-        <path d="M40 14c0 3-2 5-2 7a2 2 0 0 0 4 0c0-2-2-4-2-7zM44 26c0 2-1.5 3.5-1.5 5a1.5 1.5 0 0 0 3 0c0-1.5-1.5-3-1.5-5z" {...iconStroke} />
-        <path d="M15 32h14M15 38h10" {...iconStroke} />
-      </>
-    ),
+    icon: PACKAGING_ICON_PATHS.lavaveis,
     steps: [
       { id: "triplice-1", text: <>Esvazie <Strong>totalmente</Strong> a embalagem no tanque do pulverizador.</> },
       { id: "triplice-2", text: <>Encha <Strong>1/4 (um quarto)</Strong> da embalagem com água limpa.</> },
@@ -84,13 +79,7 @@ const SECTIONS: Section[] = [
     id: "nao-lavaveis",
     title: "3. Não laváveis e flexíveis",
     appliesTo: "Sacos plásticos ou de papel, papelão contaminado e embalagens rasgadas ou danificadas.",
-    icon: (
-      <>
-        <path d="M14 14l4-6h12l4 6v34a2 2 0 0 1-2 2H16a2 2 0 0 1-2-2z" {...iconStroke} />
-        <path d="M14 14h20" {...iconStroke} />
-        <path d="M8 8l40 40" stroke="#b91c1c" strokeWidth="4" strokeLinecap="round" />
-      </>
-    ),
+    icon: PACKAGING_ICON_PATHS.nao_lavaveis,
     steps: [
       { id: "nao-lavaveis-1", text: <>Esvazie <Strong>totalmente</Strong> a embalagem.</> },
       { id: "nao-lavaveis-2", text: <><Danger>Nunca lave</Danger> estas embalagens.</> },
@@ -101,14 +90,7 @@ const SECTIONS: Section[] = [
     id: "tampas",
     title: "4. Tampas e embalagens secundárias",
     appliesTo: "Tampas, caixas de papelão e embalagens que não tiveram contato com o produto.",
-    icon: (
-      <>
-        <rect x="8" y="22" width="30" height="24" rx="2" {...iconStroke} />
-        <path d="M8 30h30M18 22v8M28 22v8" {...iconStroke} />
-        <rect x="40" y="10" width="14" height="8" rx="2" {...iconStroke} />
-        <path d="M44 18v4h6v-4" {...iconStroke} />
-      </>
-    ),
+    icon: PACKAGING_ICON_PATHS.tampas_secundarias,
     steps: [
       { id: "tampas-1", text: <>Guarde as <Strong>tampas separadas</Strong> das embalagens, em saco plástico.</> },
       { id: "tampas-2", text: <>Caixas de papelão limpas: <Strong>dobre e amarre</Strong> em fardos, separadas.</> },
@@ -118,7 +100,7 @@ const SECTIONS: Section[] = [
   {
     id: "prazos",
     title: "5. Prazos e fiscalização",
-    appliesTo: "Lei nº 14.785/2023 e fiscalização da ADAB.",
+    appliesTo: "Lei Federal nº 14.785, de 27 de dezembro de 2023, e órgãos de fiscalização.",
     icon: (
       <>
         <rect x="8" y="12" width="40" height="38" rx="3" {...iconStroke} />
@@ -137,7 +119,7 @@ const SECTIONS: Section[] = [
       },
       {
         id: "prazos-3",
-        text: <>Guarde o <Strong>comprovante de devolução por no mínimo 1 ano</Strong>: a ADAB pode pedir.</>,
+        text: <>Guarde o <Strong>comprovante de devolução por no mínimo 1 ano</Strong>, para apresentar aos órgãos de fiscalização quando necessário.</>,
       },
     ],
   },

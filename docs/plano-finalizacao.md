@@ -23,6 +23,7 @@ Documento para os agentes que orquestram e executam (Gemini como orquestrador; C
 | D-8 | Entrega Avulsa no Piloto recebe **comprovante de papel**, como hoje. Check-in de Entrega Avulsa no app fica para depois do Piloto. |
 | D-9 | Métricas do Piloto: Produtores cadastrados, NF-e cadastradas, Agendamentos × comparecimentos, tempo de Check-in por Produtor, satisfação (pergunta do operador). Maioria sai do CSV do `/admin`. |
 | D-10 | Design: adotar padrões do **Material Design 3 só como tokens** no Tailwind (sem biblioteca de componentes MD3, sem fonte web). Em duas etapas: pequena agora (Fase 1.5), resto depois do Piloto com base no uso real. Ressalvas em `docs/design-md3.md`. |
+| D-11 | Textos da interface (pedido da ARISBA, 26/11/2026): **não citar a ADAB** — usar "órgãos de fiscalização"; citar a lei por extenso ("Lei Federal nº 14.785, de 27 de dezembro de 2023"); em Meus Comprovantes: "guardar para apresentar, quando necessário, aos órgãos de fiscalização"; orientar "até devolver, armazenar em local coberto e ventilado". Código e docs internos podem seguir usando "ADAB". |
 
 ## Fases
 
@@ -48,6 +49,9 @@ Escopo para um diff (detalhes e ressalvas em `docs/design-md3.md`):
 - Badge na aba Agenda quando houver Agendamento próximo.
 - Abas por etapa no Guia (`/guia`), mantendo-o estático e offline.
 - Esqueletos de carregamento enquanto o IndexedDB carrega.
+
+### Fase 1.6 — Textos da ARISBA (código; um diff pequeno, antes do Piloto)
+Aplicar D-11. Pontos que hoje citam a ADAB na interface: `inicio/page.tsx` (card Comprovantes), `comprovantes/page.tsx` (sobretítulo), `comprovantes/receipt-card.tsx` ("Guardar até … — fiscalização ADAB"), `comprovantes/comprovantes-view.tsx` (confirmação de apagar), `guia/guide-content.tsx` (aplica-se a; guardar comprovante). Lei por extenso: sobretítulo de `prazos/page.tsx` e o Guia. "Local coberto e ventilado" já está no Guia. Testes que conferem esses textos acompanham.
 
 ### Fase 2 — Comprovante de Devolução (código; antes do Piloto se couber)
 Escopo para `/to-spec`:
@@ -76,6 +80,8 @@ Já está no código (não perguntar de novo):
 - Unidade Fixa — endereço, horário, dias, telefone e e-mail: `src/lib/agenda/fixed-unit.ts` (informado pela ARISBA, nov/2026).
 - Preparo das embalagens (Tríplice Lavagem, perfuração, categorias): Guia `/guia`.
 - Logo: `public/brand/arisba-logo.png`.
+
+Retorno da gerente (26/11/2026, bilhete à mão): pedidos de texto viraram D-11. Não respondeu às perguntas abaixo. ("1 ano pós consumo" no bilhete = os 365 dias da NF-e; sem mudança.)
 
 Ainda falta:
 1. Próximos RIs previstos: município, local, data e horário (define a data do Piloto).

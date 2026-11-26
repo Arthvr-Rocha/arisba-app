@@ -59,7 +59,7 @@ export function ReceiptCard({
         }`}
       >
         {retention.withinMandatoryPeriod
-          ? `Guardar até ${formatIsoDateBR(retention.keepUntil)} — fiscalização ADAB`
+          ? `Guardar até ${formatIsoDateBR(retention.keepUntil)} — para os órgãos de fiscalização`
           : `Guarda mínima de 1 ano cumprida em ${formatIsoDateBR(retention.keepUntil)}`}
       </p>
 
