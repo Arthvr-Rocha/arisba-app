@@ -140,5 +140,7 @@ Ciclo fechado por diff:
 
 ## 6. Roadmap
 
+- **Próximos passos:** seguir `docs/plano-finalizacao.md` (Fases 0–4, decisões D-1 a D-9). Briefing do site separado: `docs/site-arisba-brief.md`.
+
 - **MVP concluído (`D01`–`D10`).** Sem diffs restantes.
 - Candidatos pós-MVP levantados no `D10` (não aprovados): CI no GitHub Actions (typecheck/lint/test/build); mover `scheduled_date` dos agendamentos ao mudar a data do RI; normalizar sufixo "-BA" também na agenda do produtor; gravar CEP do RI (exige migration).

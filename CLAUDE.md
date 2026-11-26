@@ -31,13 +31,7 @@ O produto resolve dois problemas práticos no campo:
 ---
 
 ## 3. Glossário
-- **ARISBA:** Associação dos Revendedores de Insumos Agrícolas do Sul da Bahia.
-- **Sistema Campo Limpo:** programa brasileiro de logística reversa de embalagens vazias de defensivos agrícolas, gerido pelo **inpEV**.
-- **ADAB:** órgão estadual responsável pela fiscalização agropecuária na Bahia.
-- **Unidade Fixa:** posto/central permanente de recebimento da ARISBA.
-- **RI (Recebimento Itinerante):** ação temporária com data e local definidos em municípios da região para recolher embalagens mais perto do produtor.
-- **Tríplice Lavagem / Lavagem sob Pressão:** procedimento obrigatório de limpeza das embalagens rígidas laváveis seguido de inutilização (perfuração do fundo).
-- **chNFe:** chave de acesso numérica de 44 dígitos da Nota Fiscal Eletrônica brasileira.
+Vocabulário do domínio em `GLOSSARY.md` (fonte única). Plano de finalização (Piloto, Comprovante de Devolução, site): `docs/plano-finalizacao.md`.
 
 ---
 
