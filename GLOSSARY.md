@@ -25,8 +25,8 @@ Pessoa que comprou defensivo e precisa devolver as embalagens vazias.
 _Avoid_: Agricultor, cliente, usuário
 
 **Operador ARISBA**:
-Membro da equipe da ARISBA que gerencia RIs e faz check-in.
-_Avoid_: Admin (fora do código), funcionário
+Pessoa da ARISBA que gerencia RIs e faz o Check-in; hoje é uma só, a gerente da unidade.
+_Avoid_: Admin (fora do código), funcionário, gerente (como nome do papel)
 
 ## Devolução
 

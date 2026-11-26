@@ -14,7 +14,7 @@ Documento para os agentes que orquestram e executam (Gemini como orquestrador; C
 | # | Decisão |
 |---|---|
 | D-1 | "Finalizar" = **Piloto real** antes de funções novas. |
-| D-2 | Piloto em **um RI real** num município próximo, 10–30 Produtores convidados, check-in pela equipe no `/admin`. Data: o próximo RI que a ARISBA marcar (ainda desconhecida). |
+| D-2 | Piloto em **um RI real** num município próximo, 10–30 Produtores convidados, Check-in pela gerente da unidade (única Operadora ARISBA, sozinha) no `/admin` — por isso o Check-in precisa ser rápido num único aparelho. Data: o próximo RI que a ARISBA marcar (ainda desconhecida). |
 | D-3 | A ARISBA passa a **emitir o Comprovante de Devolução no Check-in**, que aparece sozinho na Carteira do Produtor (offline). |
 | D-4 | O Comprovante Anexado (upload do Produtor) **continua**, para entregas fora do app; os dois tipos na mesma Carteira, com selo distinto. |
 | D-5 | Cada Comprovante de Devolução tem **Código de Verificação** + QR que abre página pública `/verificar/<código>`: data, local, volumes por categoria, **iniciais e município** do Produtor. Sem telefone, sem nome completo, sem login. |
@@ -22,14 +22,15 @@ Documento para os agentes que orquestram e executam (Gemini como orquestrador; C
 | D-7 | Página pública institucional **não** entra no app: será um **site separado** (ver `docs/site-arisba-brief.md`), que linka para o app. |
 | D-8 | Entrega Avulsa no Piloto recebe **comprovante de papel**, como hoje. Check-in de Entrega Avulsa no app fica para depois do Piloto. |
 | D-9 | Métricas do Piloto: Produtores cadastrados, NF-e cadastradas, Agendamentos × comparecimentos, tempo de Check-in por Produtor, satisfação (pergunta do operador). Maioria sai do CSV do `/admin`. |
+| D-10 | Design: adotar padrões do **Material Design 3 só como tokens** no Tailwind (sem biblioteca de componentes MD3, sem fonte web). Em duas etapas: pequena agora (Fase 1.5), resto depois do Piloto com base no uso real. Ressalvas em `docs/design-md3.md`. |
 
 ## Fases
 
 Cada item vira um diff aprovado pelo orquestrador. Itens de código seguem o fluxo das skills do Matt: `/to-spec` → `/to-tickets` (em `.scratch/<feature>/`) → `/implement` por ticket (TDD + `/code-review`). CI (`.github/workflows/ci.yml`) precisa passar em todo push.
 
 ### Fase 0 — Dados reais da ARISBA (humano, bloqueia Fases 1 e 3)
-Questionário para a ARISBA (anexo A). Sem isso não há Unidade Fixa correta no app nem data de Piloto.
-- Saída: atualizar `src/lib/agenda/fixed-unit.ts` (endereço, horário, contato) e cadastrar o RI do Piloto no `/admin`.
+Perguntas que faltam (anexo A); os dados da Unidade Fixa já estão em `src/lib/agenda/fixed-unit.ts`. Sem a data de um RI real não há Piloto.
+- Saída: cadastrar o RI do Piloto no `/admin` e registrar o modelo do comprovante atual para a Fase 2.
 
 ### Fase 1 — Pré-produção (checklist do handoff §5)
 1. Deploy (ex.: Vercel) com domínio definitivo; variáveis do `.env.example` no provedor.
@@ -39,6 +40,14 @@ Questionário para a ARISBA (anexo A). Sem isso não há Unidade Fixa correta no
 5. Fluxo do `/admin` com escrita: criar RI → agendar como Produtor → Check-in com ajuste, desfazer, cancelar, desativar/reativar, Esc na confirmação de data, **CSV aberto no Excel**.
 6. Validações pendentes do D06 (`/prazos`) e D07 (`/agenda`), incluindo offline.
 - Passos só-humanos (painéis Supabase/Vercel/DNS): candidato a `/wizard`.
+
+### Fase 1.5 — Design MD3, etapa pequena (código; não atrasa o Piloto)
+Escopo para um diff (detalhes e ressalvas em `docs/design-md3.md`):
+- Tokens no Tailwind (cor, tipografia, raio, elevação) com primária verde **acessível** (contraste ≥ 4,5:1 com texto branco).
+- Semáforo mantém verde/amarelo/vermelho/vencido, sempre com texto "X dias".
+- Badge na aba Agenda quando houver Agendamento próximo.
+- Abas por etapa no Guia (`/guia`), mantendo-o estático e offline.
+- Esqueletos de carregamento enquanto o IndexedDB carrega.
 
 ### Fase 2 — Comprovante de Devolução (código; antes do Piloto se couber)
 Escopo para `/to-spec`:
@@ -55,19 +64,23 @@ Escopo para `/to-spec`:
 4. Depois: exportar CSV e medir D-9; `/retro` da sessão; decidir a Fase 4.
 
 ### Fase 4 — Pós-Piloto (backlog, não aprovado)
+- Design MD3, etapa 2: itens adiados de `docs/design-md3.md`, só os que o Piloto mostrar necessários.
 - Check-in de Entrega Avulsa no app (busca de Produtor exige revisar RLS/PII).
 - Mover `scheduled_date` dos Agendamentos ao mudar a data do RI.
 - Normalizar sufixo "-BA" também na agenda do Produtor.
 - Gravar CEP do RI (migration).
 
-## Anexo A — Questionário para a ARISBA
+## Anexo A — O que ainda falta saber da ARISBA
 
-1. Endereço completo, horário de funcionamento e dias da Unidade Fixa de Ilhéus.
-2. Telefone/WhatsApp e e-mail oficiais para o Produtor.
-3. Próximos RIs já previstos: município, local, data e horário.
-4. Quem da equipe fará o Check-in (quantas pessoas; usam celular ou computador; há internet no local do RI?).
-5. Que comprovante entregam hoje (modelo em papel) e que dados ele traz.
-6. O que o Produtor precisa levar (NF-e? documento?) e regras de recebimento.
-7. Volume típico por RI e quantos Produtores costumam aparecer; quantos chegam sem aviso.
-8. Revendas associadas dispostas a expor o cartaz com QR.
-9. Logo e cores oficiais para o site e o cartaz.
+Já está no código (não perguntar de novo):
+- Unidade Fixa — endereço, horário, dias, telefone e e-mail: `src/lib/agenda/fixed-unit.ts` (informado pela ARISBA, nov/2026).
+- Preparo das embalagens (Tríplice Lavagem, perfuração, categorias): Guia `/guia`.
+- Logo: `public/brand/arisba-logo.png`.
+
+Ainda falta:
+1. Próximos RIs previstos: município, local, data e horário (define a data do Piloto).
+2. No RI, a gerente (única Operadora ARISBA, faz o Check-in sozinha) usa celular ou computador? Há internet no local?
+3. Modelo do comprovante em papel entregue hoje e que dados ele traz (base do Comprovante de Devolução).
+4. O que o Produtor precisa levar além das embalagens (NF-e? documento?).
+5. Volume típico por RI, quantos Produtores aparecem e quantos chegam sem Agendamento.
+6. Revendas associadas dispostas a expor o cartaz com QR.

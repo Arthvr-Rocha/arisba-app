@@ -31,4 +31,4 @@ Ser o **canal oficial público** da ARISBA, que hoje não tem site nem redes enc
 
 - Leve e rápido em 3G; sem dependências pesadas; funciona sem JavaScript para o conteúdo principal.
 - Sem rastreadores de terceiros; sem coleta de dados pessoais.
-- Dados reais (endereço, horários, contato, calendário, logo e cores) vêm do questionário do Anexo A do plano — não inventar.
+- Dados reais: Unidade Fixa (endereço, horário, telefone, e-mail) em `src/lib/agenda/fixed-unit.ts` do app; logo em `public/brand/arisba-logo.png`; calendário de RIs vem da ARISBA (Anexo A do plano) — não inventar.
