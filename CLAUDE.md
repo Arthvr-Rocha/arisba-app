@@ -119,3 +119,18 @@ Este repositório segue estritamente o ciclo controlado pelo orquestrador:
 - `D08`: Carteira de Comprovantes (upload comprimido + Storage + cache binário offline)
 - `D09`: Alertas in-app + Web Push (VAPID) + Edge Function de marcos 90/60/30/7d
 - `D10`: Painel ARISBA (`/admin`: CRUD RIs, agendamentos, check-in e exportação CSV)
+---
+
+## Agent skills
+
+### Issue tracker
+
+Tickets e specs em markdown local, em `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Os cinco papéis canônicos com os nomes padrão (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` e `docs/adr/` na raiz. See `docs/agents/domain.md`.
