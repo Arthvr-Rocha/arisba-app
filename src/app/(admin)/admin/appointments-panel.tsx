@@ -1,0 +1,330 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useConfirmDialog } from "@/components/confirm-dialog";
+import { phoneHref } from "@/lib/agenda/fixed-unit";
+import type { AdminService } from "@/lib/admin/admin-service";
+import type { AdminAppointment, AdminEvent, AppointmentStatus } from "@/lib/admin/admin-types";
+import {
+  ADMIN_STATUS_LABEL,
+  EMPTY_FILTERS,
+  FIXED_UNIT_MUNICIPALITY,
+  appointmentVolumes,
+  destinationFilterValue,
+  destinationOf,
+  filterAppointments,
+  formatBahiaDateTime,
+  formatPhoneBR,
+  hasActiveFilters,
+  municipalityOptions,
+  parseDestinationFilter,
+  sortAppointments,
+  summarizeAppointments,
+  type AppointmentFilters,
+} from "@/lib/admin/admin-view";
+import { appointmentsCsvFilename, buildAppointmentsCsv } from "@/lib/admin/csv";
+import { formatIsoDateBR } from "@/lib/nfe/deadline-view";
+import { Notice, StatusBadge, dangerButton, labelClass, primaryButton, secondaryButton } from "./admin-ui";
+import { CheckInDialog } from "./check-in-dialog";
+
+interface AppointmentsPanelProps {
+  service: AdminService;
+  events: readonly AdminEvent[];
+  appointments: readonly AdminAppointment[];
+  today: string;
+  online: boolean;
+  onAppointmentChanged: (appointment: AdminAppointment) => void;
+}
+
+const STATUS_OPTIONS: (AppointmentStatus | "all")[] = ["all", "scheduled", "checked_in", "cancelled"];
+const selectClass = "min-h-12 w-full rounded-lg border-2 border-neutral-700 bg-white px-3 text-base text-neutral-950";
+
+/** Baixa o CSV (Blob UTF-8) e revoga o Object URL depois que o navegador iniciou o download. */
+function downloadCsv(content: string, filename: string): void {
+  const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8;" }));
+  try {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
+
+function SummaryCard({ label, value, hint }: { label: string; value: number; hint?: string }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-xl border-2 border-neutral-300 bg-white p-3">
+      <span className="text-sm font-semibold text-neutral-800">{label}</span>
+      <span className="text-2xl font-bold tabular-nums text-neutral-950">{value}</span>
+      {hint && <span className="text-xs text-neutral-800">{hint}</span>}
+    </div>
+  );
+}
+
+/** Agendamentos: filtros combináveis, totais para dimensionar caminhão/equipe, check-in e CSV. */
+export function AppointmentsPanel({ service, events, appointments, today, online, onAppointmentChanged }: AppointmentsPanelProps) {
+  const [filters, setFilters] = useState<AppointmentFilters>(EMPTY_FILTERS);
+  const [checkingIn, setCheckingIn] = useState<AdminAppointment | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
+  const { confirm, dialog } = useConfirmDialog();
+
+  const filtered = useMemo(() => sortAppointments(filterAppointments(appointments, filters)), [appointments, filters]);
+  const summary = useMemo(() => summarizeAppointments(filtered), [filtered]);
+  const municipalities = useMemo(() => municipalityOptions(events, appointments), [events, appointments]);
+  const eventOptions = useMemo(
+    () => [...events].sort((a, b) => b.event_date.localeCompare(a.event_date) || a.municipality.localeCompare(b.municipality, "pt-BR")),
+    [events],
+  );
+
+  const update = (patch: Partial<AppointmentFilters>) => setFilters((current) => ({ ...current, ...patch }));
+
+  async function runAction(
+    appointment: AdminAppointment,
+    action: () => ReturnType<AdminService["cancelAppointment"]>,
+    success: string,
+  ) {
+    setBusyId(appointment.id);
+    setMessage(null);
+    const result = await action();
+    setBusyId(null);
+    if (result.ok) {
+      onAppointmentChanged(result.data);
+      setMessage({ tone: "success", text: success });
+    } else {
+      setMessage({ tone: "error", text: result.message });
+    }
+  }
+
+  async function undoCheckIn(appointment: AdminAppointment) {
+    const proceed = await confirm({
+      title: "Desfazer o check-in?",
+      message: `O agendamento de ${appointment.producer?.name || "produtor"} volta para Agendado e o carimbo de entrega é apagado. Os volumes ajustados no check-in ficam.`,
+      confirmLabel: "Desfazer check-in",
+    });
+    if (proceed) await runAction(appointment, () => service.undoCheckIn(appointment), "Check-in desfeito.");
+  }
+
+  async function cancel(appointment: AdminAppointment) {
+    const proceed = await confirm({
+      title: "Cancelar este agendamento?",
+      message: `${appointment.producer?.name || "Produtor"} · ${destinationOf(appointment).label} · ${formatIsoDateBR(appointment.scheduled_date)}. O registro fica no histórico como Cancelado.`,
+      confirmLabel: "Cancelar agendamento",
+      cancelLabel: "Voltar",
+      tone: "danger",
+    });
+    if (proceed) await runAction(appointment, () => service.cancelAppointment(appointment), "Agendamento cancelado.");
+  }
+
+  function exportCsv() {
+    downloadCsv(buildAppointmentsCsv(filtered), appointmentsCsvFilename(service.today()));
+  }
+
+  return (
+    <section aria-labelledby="agendamentos-titulo" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 id="agendamentos-titulo" className="text-2xl font-bold text-neutral-950">
+          Agendamentos
+        </h2>
+        <button type="button" onClick={exportCsv} disabled={filtered.length === 0} className={`${primaryButton} w-full sm:w-auto`}>
+          Exportar CSV (Excel)
+        </button>
+      </div>
+
+      <fieldset className="grid grid-cols-1 gap-3 rounded-xl border-2 border-neutral-300 bg-neutral-50 p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <legend className="px-1 text-base font-bold text-neutral-950">Filtros</legend>
+        <label className={`${labelClass} lg:col-span-2`}>
+          Destino
+          <select
+            value={destinationFilterValue(filters.destination)}
+            onChange={(change) => update({ destination: parseDestinationFilter(change.target.value) })}
+            className={selectClass}
+          >
+            <option value="all">Todos</option>
+            <option value="fixed_unit">Unidade Fixa ({FIXED_UNIT_MUNICIPALITY})</option>
+            <option value="events">Todos os RIs</option>
+            {eventOptions.map((event) => (
+              <option key={event.id} value={`event:${event.id}`}>
+                RI {formatIsoDateBR(event.event_date)} — {event.municipality} ({event.location_name})
+                {event.is_active ? "" : " · desativado"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={labelClass}>
+          Município (destino ou produtor)
+          <select
+            value={filters.municipality ?? ""}
+            onChange={(change) => update({ municipality: change.target.value || null })}
+            className={selectClass}
+          >
+            <option value="">Todos</option>
+            {municipalities.map((municipality) => (
+              <option key={municipality} value={municipality}>
+                {municipality}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={labelClass}>
+          Status
+          <select
+            value={filters.status}
+            onChange={(change) => update({ status: change.target.value as AppointmentFilters["status"] })}
+            className={selectClass}
+          >
+            {STATUS_OPTIONS.map((status) => (
+              <option key={status} value={status}>
+                {status === "all" ? "Todos" : ADMIN_STATUS_LABEL[status]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="grid grid-cols-2 gap-3 sm:col-span-2 lg:col-span-1 lg:grid-cols-1">
+          <label className={labelClass}>
+            De
+            <input
+              type="date"
+              value={filters.from ?? ""}
+              max={filters.to ?? undefined}
+              onChange={(change) => update({ from: change.target.value || null })}
+              className={selectClass}
+            />
+          </label>
+          <label className={labelClass}>
+            Até
+            <input
+              type="date"
+              value={filters.to ?? ""}
+              min={filters.from ?? undefined}
+              onChange={(change) => update({ to: change.target.value || null })}
+              className={selectClass}
+            />
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-5">
+          <button type="button" onClick={() => update({ from: today, to: today })} className={secondaryButton}>
+            Só hoje
+          </button>
+          <button type="button" onClick={() => setFilters(EMPTY_FILTERS)} disabled={!hasActiveFilters(filters)} className={secondaryButton}>
+            Limpar filtros
+          </button>
+        </div>
+      </fieldset>
+
+      <div aria-live="polite" className="flex flex-col gap-3">
+        <p className="text-base text-neutral-900">
+          <strong>{filtered.length}</strong> {filtered.length === 1 ? "agendamento" : "agendamentos"} no recorte.
+        </p>
+        <div className="grid grid-cols-3 gap-2">
+          <SummaryCard label="Agendados" value={summary.counts.scheduled} />
+          <SummaryCard label="Check-in realizado" value={summary.counts.checked_in} />
+          <SummaryCard label="Cancelados" value={summary.counts.cancelled} />
+        </div>
+        <p className="text-sm font-semibold text-neutral-800">Volumes previstos/entregues (sem os cancelados):</p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <SummaryCard label="Laváveis" value={summary.volumes.lavaveis} />
+          <SummaryCard label="Não laváveis" value={summary.volumes.nao_lavaveis} />
+          <SummaryCard label="Tampas / Secundárias" value={summary.volumes.tampas_secundarias} />
+          <SummaryCard label="Total de embalagens" value={summary.volumes.total} hint="Agendados + check-in" />
+        </div>
+      </div>
+
+      {message && <Notice tone={message.tone}>{message.text}</Notice>}
+
+      {filtered.length === 0 ? (
+        <p className="rounded-xl border-2 border-dashed border-neutral-400 p-6 text-center text-base text-neutral-800">
+          Nenhum agendamento com esses filtros.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {filtered.map((appointment) => {
+            const volumes = appointmentVolumes(appointment);
+            const phone = formatPhoneBR(appointment.producer?.phone ?? null);
+            const tel = phoneHref(appointment.producer?.phone ?? null);
+            const checkedInAt = formatBahiaDateTime(appointment.checked_in_at);
+            const busy = busyId === appointment.id;
+            return (
+              <li key={appointment.id} className="flex flex-col gap-3 rounded-xl border-2 border-neutral-300 bg-white p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex flex-col">
+                    <p className="text-sm font-semibold text-neutral-800">
+                      {formatIsoDateBR(appointment.scheduled_date)} · {destinationOf(appointment).label}
+                    </p>
+                    <h3 className="text-lg font-bold text-neutral-950">{appointment.producer?.name || "Produtor sem nome"}</h3>
+                    <p className="text-base text-neutral-900">
+                      {appointment.producer?.municipality}
+                      {appointment.producer?.property_name ? ` · ${appointment.producer.property_name}` : ""}
+                    </p>
+                    {phone &&
+                      (tel ? (
+                        <a href={tel} className="inline-flex min-h-12 items-center text-base font-semibold text-green-900 underline">
+                          {phone}
+                        </a>
+                      ) : (
+                        <p className="text-base text-neutral-900">{phone}</p>
+                      ))}
+                  </div>
+                  <StatusBadge status={appointment.status} />
+                </div>
+
+                <p className="text-base tabular-nums text-neutral-950">
+                  Laváveis <strong>{volumes.lavaveis}</strong> · Não laváveis <strong>{volumes.nao_lavaveis}</strong> · Tampas/secundárias{" "}
+                  <strong>{volumes.tampas_secundarias}</strong> · Total{" "}
+                  <strong>{volumes.lavaveis + volumes.nao_lavaveis + volumes.tampas_secundarias}</strong>
+                </p>
+                {appointment.notes && <p className="text-base text-neutral-800">Obs.: {appointment.notes}</p>}
+                {checkedInAt && <p className="text-sm font-semibold text-green-900">Check-in em {checkedInAt} (horário da Bahia)</p>}
+
+                {appointment.status === "scheduled" && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => setCheckingIn(appointment)}
+                      disabled={!online || busy}
+                      className={primaryButton}
+                    >
+                      Realizar check-in
+                    </button>
+                    <button type="button" onClick={() => void cancel(appointment)} disabled={!online || busy} className={dangerButton}>
+                      {busy ? "Salvando…" : "Cancelar agendamento"}
+                    </button>
+                  </div>
+                )}
+                {appointment.status === "checked_in" && (
+                  <button
+                    type="button"
+                    onClick={() => void undoCheckIn(appointment)}
+                    disabled={!online || busy}
+                    className={`${secondaryButton} sm:self-start`}
+                  >
+                    {busy ? "Salvando…" : "Desfazer check-in"}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {checkingIn && (
+        <CheckInDialog
+          service={service}
+          appointment={checkingIn}
+          online={online}
+          onDone={(updated) => {
+            setCheckingIn(null);
+            onAppointmentChanged(updated);
+            setMessage({ tone: "success", text: `Check-in de ${updated.producer?.name || "produtor"} registrado.` });
+          }}
+          onClose={() => setCheckingIn(null)}
+        />
+      )}
+      {dialog}
+    </section>
+  );
+}

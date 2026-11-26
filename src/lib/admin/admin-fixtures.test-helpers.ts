@@ -1,0 +1,69 @@
+import type { AdminAppointment, AdminEvent } from "./admin-types";
+
+/** Fixtures compartilhadas pelos testes do painel (não entra no bundle: só testes importam). */
+
+export const EVENT_ITABUNA = "3f2b8c1e-9a4d-4e6b-8c2a-1d5e7f9a0b3c";
+export const EVENT_UNA = "6a1d2c3b-4e5f-4a7b-9c8d-0e1f2a3b4c5d";
+
+export function adminEvent(overrides: Partial<AdminEvent> = {}): AdminEvent {
+  return {
+    id: EVENT_ITABUNA,
+    municipality: "Itabuna",
+    location_name: "Parque de Exposições",
+    address: "Av. Principal, s/n",
+    event_date: "2026-12-10",
+    start_time: "08:00:00",
+    end_time: "12:00:00",
+    notes: null,
+    is_active: true,
+    created_by: null,
+    created_at: "2026-11-01T12:00:00Z",
+    updated_at: "2026-11-01T12:00:00Z",
+    ...overrides,
+  };
+}
+
+let sequence = 0;
+
+export function adminAppointment(overrides: Partial<AdminAppointment> = {}): AdminAppointment {
+  sequence += 1;
+  const base: AdminAppointment = {
+    id: `00000000-0000-4000-8000-${String(sequence).padStart(12, "0")}`,
+    user_id: "00000000-0000-4000-8000-0000000000aa",
+    destination_type: "receiving_event",
+    receiving_event_id: EVENT_ITABUNA,
+    scheduled_date: "2026-12-10",
+    vol_lavaveis: 10,
+    vol_nao_lavaveis: 2,
+    vol_tampas_secundarias: 1,
+    status: "scheduled",
+    checked_in_at: null,
+    checked_in_by: null,
+    notes: null,
+    created_at: "2026-11-20T12:00:00Z",
+    updated_at: "2026-11-20T12:00:00Z",
+    producer: {
+      id: "00000000-0000-4000-8000-0000000000aa",
+      name: "José da Silva",
+      municipality: "Itabuna",
+      property_name: "Fazenda Boa Vista",
+      phone: "73999329734",
+    },
+    event: {
+      id: EVENT_ITABUNA,
+      municipality: "Itabuna",
+      location_name: "Parque de Exposições",
+      address: "Av. Principal, s/n",
+      event_date: "2026-12-10",
+      start_time: "08:00:00",
+      end_time: "12:00:00",
+      is_active: true,
+    },
+  };
+  return { ...base, ...overrides };
+}
+
+/** Agendamento na Unidade Fixa (sem RI). */
+export function fixedUnitAppointment(overrides: Partial<AdminAppointment> = {}): AdminAppointment {
+  return adminAppointment({ destination_type: "fixed_unit", receiving_event_id: null, event: null, ...overrides });
+}

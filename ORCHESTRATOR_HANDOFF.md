@@ -1,7 +1,7 @@
 # ORCHESTRATOR_HANDOFF.md — Projeto ARISBA Campo Limpo
 
 > **Instrução para o Orquestrador (Carbon / Antigravity):**
-> Você está assumindo a orquestração técnica deste repositório no início do **`D10` (Painel Operacional ARISBA `/admin`: CRUD de RIs, agendamentos, check-in e exportação CSV)**.
+> **Roadmap do MVP (`D01`–`D10`) concluído.** Não há diff ativo; o que falta é o checklist de pré-produção da seção 5. Novos trabalhos entram como novos diffs.
 > Leia primeiro o `CLAUDE.md` na raiz do projeto e siga estritamente o ciclo de execução por diff (`spec → clarify → plan → implement small diff → test → review → accept/reject → update state`).
 
 ---
@@ -25,15 +25,15 @@ Ciclo fechado por diff:
 
 ## 2. Estado Atual do Projeto
 
-    phase: SPEC
+    phase: COMPLETE
     spec_version: 1.0-frozen
-    completed_diffs: [D01, D02, D03, D03-hotfix, D04, D05, D06, brand, D07, D08, D09]
-    active_diff: D10
-    remaining_diffs: [D10]
+    completed_diffs: [D01, D02, D03, D03-hotfix, D04, D05, D06, brand, D07, D08, D09, D10]
+    active_diff: none
+    remaining_diffs: []
 
 ### Estado do Git e Ambiente Local
 - **No GitHub (`origin/main`):** `D01` a `D07` (incluindo `D03-hotfix` e `brand`).
-- **Commitado só localmente (sem push):** `D08` (`05f2e19`) e `D09`.
+- **Commitado só localmente (sem push):** `D08` (`05f2e19`), `D09` (`4574bd8`) e `D10`.
 - **Fora do git (ignorado/não rastreado intencionalmente):** `"arisba logo.png"` (arquivo fonte original de ~760 KB na raiz), `.env.local`, `.claude/` e `supabase/.temp/` (ignorados no `.gitignore`, exceto o logo, que só fica fora do staging).
 - **Ambiente & Supabase Real:**
   - Projeto Supabase real criado e conectado via `.env.local` (URL + chave publishable; ignorado no `.gitignore`).
@@ -55,11 +55,11 @@ Ciclo fechado por diff:
 - **Offline/PWA:** `idb@8.0.4`, `fake-indexeddb@6.2.8` (dev), Service Worker manual em `public/sw.js` (`CACHE_VERSION = "v3"` + `?build=<id>` por deploy, sem `next-pwa`/`serwist`), IndexedDB `arisba-offline` `v4`
 - **Scanner (`D06`):** `@zxing/browser@^0.2.1` + `@zxing/library@^0.23.0`
 - **Web Push (`D09`):** zero dependências — VAPID ES256 (RFC 8292) + `aes128gcm` (RFC 8291/8188) com `crypto.subtle` em `supabase/functions/_shared/`
-- **Qualidade:** `vitest@5.1.1` (29 suítes / 530 testes passando), `eslint@9.39.5` (com regra própria `script` + `no-undef` para `public/sw.js`)
+- **Qualidade:** `vitest@5.1.1` (36 suítes / 632 testes passando), `eslint@9.39.5` (com regra própria `script` + `no-undef` para `public/sw.js`)
 
 ---
 
-## 3. Histórico de Diffs (`D01` a `D09` + `brand`)
+## 3. Histórico de Diffs (`D01` a `D10` + `brand`)
 
 | Diff | Status | Git | Entregáveis Principais |
 | :--- | :--- | :--- | :--- |
@@ -74,6 +74,7 @@ Ciclo fechado por diff:
 | **`D07`** | `ACCEPT` | No GitHub (`c0486a5`) | Agenda (`/agenda` sem PII SSR): calendário de RIs por município, cartão da Unidade Fixa da ARISBA, agendamento por categoria e cancelamento (`scheduled → cancelled`), IndexedDB `v3` (`appointments` + compatibilidade forward com `VersionError`), `<dialog>` nativo (`ConfirmDialog`), SW por build (`/sw.js?build=<id>`) e helpers offline compartilhados (`resolveOfflineUserId`, `requestShellCache`, `useOnlineStatus`). |
 | **`D08`** | `ACCEPT` | Commitado | Carteira de Comprovantes (`/comprovantes` sem PII SSR): upload de foto comprimida via `<canvas>` (`<= 1600px`, JPEG `0.82` com fundo branco, zero deps) ou PDF (`<= 10 MB`) para `receipts/<uid>/...`, guarda mínima legal ADAB (+365d), IndexedDB `v4` (`receipts` + `receipt_blobs`) com abertura em modo avião, remoção de órfão no Storage em falha de `INSERT`, visualizador `<dialog>` com revogação segura de Object URL e barra inferior completa (5 abas). Validado no Supabase real. |
 | **`D09`** | `ACCEPT` | Commitado (local) | Alertas: banner in-app offline (`deadline-alert-banner.tsx` em `/inicio` e `/offline`, que segue `○`), opt-in Web Push em `/prazos` (5 estados + guia de instalação no iOS, permissão só no clique), RPC `SECURITY DEFINER` `upsert_push_subscription` (reatribui endpoint em celular compartilhado), limpeza da inscrição no logout, `sw.js` com `push`/`notificationclick` (só caminhos internos; foca sem recarregar se já está no destino), Edge Function `send-deadline-alerts` (marco mais urgente, log só após push 2xx, 404/410 apaga inscrição, `CRON_SECRET` em tempo constante) e trava `src/lib/env-example.test.ts` contra segredos no `.env.example`. Validado no Supabase real. |
+| **`D10`** | `ACCEPT` | Commitado (local) | Painel Operacional (`/admin`, só online, dados só em memória — fora de `SHELL_PAGES` e do IndexedDB): CRUD de RIs (criar/editar/desativar/reativar, sem apagar; data passada recusada; confirmação ao mudar data com agendados), agendamentos com filtros combináveis, totais por categoria sem cancelados, carga por RI, check-in com ajuste de volumes, desfazer e cancelar (UPDATE filtra pelo status esperado + `.select()`: 0 linhas = erro explícito), paginação `range()` até página vazia, CSV UTF-8 com BOM (`;`, CRLF, RFC 4180, anti *formula injection*). Seletor com pesquisa dos **417 municípios da Bahia** (IBGE, estático) e **CEP opcional via ViaCEP** no RI (máscara, preenche município + endereço, sem cookies/referrer, não gravado). Revisão independente: 1 achado importante (Esc aninhado) + 12 menores, todos corrigidos. |
 
 ---
 
@@ -110,15 +111,24 @@ Ciclo fechado por diff:
    - Inscrição de push é gravada **só** pela RPC `upsert_push_subscription` (única `SECURITY DEFINER` além de `handle_new_user` e `is_arisba_admin` — lista fechada no teste de schema).
    - Lógica da Edge Function fica em `supabase/functions/_shared/*.ts` (imports com `.ts`, testada no `npm test`); `send-deadline-alerts/index.ts` só tem `Deno.serve` e fica fora do `tsc`. Regras de prazo espelhadas em `_shared/deadline-rules.ts` com teste de equivalência contra `src/domain/deadlines.ts`.
    - Endpoints de push aceitos só de FCM, Mozilla, Apple e WNS (allowlist).
+7. **Painel `/admin` (`D10`):**
+   - Dados administrativos e PII de terceiros ficam **só em memória** (nunca IndexedDB/Cache Storage); `/admin` fora de `SHELL_PAGES`.
+   - Embeds de `appointments → profiles` sempre nomeiam a FK (`profiles!appointments_user_id_fkey`) — há duas FKs (PGRST201). `profiles` não tem e-mail.
+   - Patch de agendamento só com `status`/`vol_*`/`notes`; carimbo de check-in é do trigger `guard_appointment_update`.
+   - Única chamada externa nova: ViaCEP (opcional, só no formulário de RI).
 
 ---
 
 ## 5. Pendências Rastreadas & Tech Debt
 
-### Pendências de Validação Manual
-- **`D06` no Chrome (contra Supabase real):** onboarding completo, cadastro de nota fiscal manual e pela webcam, ação "Marcar como devolvida" e uso offline de `/prazos`.
-- **`D07` no Chrome (contra Supabase real):** filtro de RIs por município, agendamento em RI e na Unidade Fixa, cancelamento e leitura offline de `/agenda`.
-- **`D09` no iPhone:** push com o app instalado pela Tela de Início (Safari, iOS ≥ 16.4). Exige HTTPS público — tentado via túnel `cloudflared`, travado pelo login por e-mail (itens abaixo).
+### Checklist de Pré-produção / Validação Manual
+- [ ] **`D10` com escrita no `/admin`:** criar RI → agendar como produtor → conferir carga, check-in com ajuste, desfazer, cancelar, desativar/reativar, Esc na confirmação de mudança de data (RI com agendado) e **abrir o CSV no Excel**.
+- [ ] **`D09` no iPhone:** push com o app instalado pela Tela de Início (Safari, iOS ≥ 16.4). Exige HTTPS público.
+- [ ] **Deploy:** ajustar **Site URL** e **Redirect URLs** do Supabase Auth para o domínio oficial.
+- [ ] **E-mail:** configurar **SMTP próprio** no Supabase.
+- [ ] **`D06` no Chrome:** nota fiscal manual e pela webcam, "Marcar como devolvida" e `/prazos` offline.
+- [ ] **`D07` no Chrome:** filtro de RIs, agendamento em RI e Unidade Fixa, cancelamento e `/agenda` offline.
+- [ ] **`git push`** de `D08`–`D10` (só quando o usuário pedir).
 
 ### Tech Debt Rastreado
 - **Deploy / Auth:** trocar **Site URL** e **Redirect URLs** do Supabase Auth para o domínio oficial no deploy. `/auth/callback` monta o redirect com `request.url`; atrás de proxy que reescreve o `Host` (ex.: túnel) aponta para `localhost` — não ocorre em deploy normal.
@@ -128,10 +138,7 @@ Ciclo fechado por diff:
 
 ---
 
-## 6. Roadmap Restante (`D10`)
+## 6. Roadmap
 
-- **`D10` (ATIVO) — Painel Operacional ARISBA (`/admin`)** — especificação em `.claude/D10_PROMPT.md`:
-  - CRUD de `receiving_events` (criar, editar, desativar `is_active = false`).
-  - Tabela de `appointments` filtrável por RI/município/status, exibindo dados do produtor (`profiles`) e volumes totais previstos.
-  - Ação de check-in (`scheduled → checked_in`, permitindo ajustar volumes reais entregues).
-  - Exportação CSV em **UTF-8 com BOM** (`\uFEFF`) para abertura limpa no Excel.
+- **MVP concluído (`D01`–`D10`).** Sem diffs restantes.
+- Candidatos pós-MVP levantados no `D10` (não aprovados): CI no GitHub Actions (typecheck/lint/test/build); mover `scheduled_date` dos agendamentos ao mudar a data do RI; normalizar sufixo "-BA" também na agenda do produtor; gravar CEP do RI (exige migration).
