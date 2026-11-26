@@ -1,7 +1,7 @@
 # ORCHESTRATOR_HANDOFF.md — Projeto ARISBA Campo Limpo
 
 > **Instrução para o Orquestrador (Carbon / Antigravity):**
-> Você está assumindo a orquestração técnica deste repositório no início do **`D09` (Alertas In-App + Web Push VAPID + Edge Function de Marcos 90/60/30/7d)**.
+> Você está assumindo a orquestração técnica deste repositório no início do **`D10` (Painel Operacional ARISBA `/admin`: CRUD de RIs, agendamentos, check-in e exportação CSV)**.
 > Leia primeiro o `CLAUDE.md` na raiz do projeto e siga estritamente o ciclo de execução por diff (`spec → clarify → plan → implement small diff → test → review → accept/reject → update state`).
 
 ---
@@ -27,20 +27,24 @@ Ciclo fechado por diff:
 
     phase: SPEC
     spec_version: 1.0-frozen
-    completed_diffs: [D01, D02, D03, D03-hotfix, D04, D05, D06, brand, D07, D08]
-    active_diff: D09
-    remaining_diffs: [D09, D10]
+    completed_diffs: [D01, D02, D03, D03-hotfix, D04, D05, D06, brand, D07, D08, D09]
+    active_diff: D10
+    remaining_diffs: [D10]
 
 ### Estado do Git e Ambiente Local
-- **GitHub / Commitado:** `D01` a `D08` (incluindo `D03-hotfix` e `brand`).
-- **Fora do git (ignorado/não rastreado intencionalmente):** `"arisba logo.png"` (arquivo fonte original de ~760 KB na raiz), `.env.local` e `.claude/` (ignorados no `.gitignore`).
+- **No GitHub (`origin/main`):** `D01` a `D07` (incluindo `D03-hotfix` e `brand`).
+- **Commitado só localmente (sem push):** `D08` (`05f2e19`) e `D09`.
+- **Fora do git (ignorado/não rastreado intencionalmente):** `"arisba logo.png"` (arquivo fonte original de ~760 KB na raiz), `.env.local`, `.claude/` e `supabase/.temp/` (ignorados no `.gitignore`, exceto o logo, que só fica fora do staging).
 - **Ambiente & Supabase Real:**
   - Projeto Supabase real criado e conectado via `.env.local` (URL + chave publishable; ignorado no `.gitignore`).
   - `.claude/` adicionado ao `.gitignore` (config local e prompts de diff).
-  - Migrations do `D03` **e** `202611250001_explicit_grants.sql` já aplicadas no Supabase real.
+  - Migrations do `D03`, `202611250001_explicit_grants.sql` **e** `202611250002_upsert_push_subscription.sql` (`D09`) já aplicadas no Supabase real.
+  - **`D09` em produção (25/11/2026):** Edge Function `send-deadline-alerts` publicada com `--no-verify-jwt` (autentica por `CRON_SECRET`); segredos da função `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (= URL do projeto, sem e-mail) e `CRON_SECRET`; segredo do agendador no Vault (`arisba_cron_secret`); job `pg_cron` `arisba-send-deadline-alerts` em `'0 11 * * *'` (08h America/Bahia) via `net.http_post` com Bearer lido de `vault.decrypted_secrets`.
+  - Snippets do SQL Editor renomeados em ordem (`01`–`05` + `Teste`). O snippet `05` contém o `CRON_SECRET` (mantido por decisão do usuário).
 - **Validação Manual Já Feita (Desktop / Chrome contra Supabase real):**
   - Login de produtor e integração com Supabase real.
   - **`D08` (`/comprovantes`) validado no Supabase real:** envio comprimido, armazenamento no Storage/banco, abertura sem internet (`receipt_blobs`) e exclusão funcionando.
+  - **`D09` validado no Supabase real:** Edge Function `401` sem segredo e `200` com segredo (também via `pg_net`); opt-in no Chrome/Windows gravou a inscrição pela RPC; push de teste entregue (WNS `201`) e exibido no aparelho.
 - **Pendências Registradas (Validação Manual no Chrome):**
   - `D06`: cadastro de nota fiscal pela webcam, ação "Marcar como devolvida" e uso offline completo de `/prazos`.
   - `D07`: listagem/filtro de RIs, agendamento em RI e Unidade Fixa, cancelamento e leitura offline de `/agenda`.
@@ -50,11 +54,12 @@ Ciclo fechado por diff:
 - **Backend/Auth:** `@supabase/supabase-js@2.119.2`, `@supabase/ssr@0.12.7`
 - **Offline/PWA:** `idb@8.0.4`, `fake-indexeddb@6.2.8` (dev), Service Worker manual em `public/sw.js` (`CACHE_VERSION = "v3"` + `?build=<id>` por deploy, sem `next-pwa`/`serwist`), IndexedDB `arisba-offline` `v4`
 - **Scanner (`D06`):** `@zxing/browser@^0.2.1` + `@zxing/library@^0.23.0`
-- **Qualidade:** `vitest@5.1.1` (18 suítes / 353 testes passando), `eslint@9.39.5` (com regra própria `script` + `no-undef` para `public/sw.js`)
+- **Web Push (`D09`):** zero dependências — VAPID ES256 (RFC 8292) + `aes128gcm` (RFC 8291/8188) com `crypto.subtle` em `supabase/functions/_shared/`
+- **Qualidade:** `vitest@5.1.1` (29 suítes / 530 testes passando), `eslint@9.39.5` (com regra própria `script` + `no-undef` para `public/sw.js`)
 
 ---
 
-## 3. Histórico de Diffs (`D01` a `D08` + `brand`)
+## 3. Histórico de Diffs (`D01` a `D09` + `brand`)
 
 | Diff | Status | Git | Entregáveis Principais |
 | :--- | :--- | :--- | :--- |
@@ -68,6 +73,7 @@ Ciclo fechado por diff:
 | **`brand`** | `ACCEPT` | No GitHub | Logo oficial `public/brand/arisba-logo.png` (600x311), 4 ícones PNG RGB24 opacos com a folha da marca sobre fundo branco (`scripts/generate-brand-assets.ps1` via `System.Drawing`, removendo `scripts/generate-icons.mjs`), `<BrandLogo />` (`unoptimized`) em todas as páginas e `sw.js` `v3` com `/brand/*` em precache + cache-first. |
 | **`D07`** | `ACCEPT` | No GitHub (`c0486a5`) | Agenda (`/agenda` sem PII SSR): calendário de RIs por município, cartão da Unidade Fixa da ARISBA, agendamento por categoria e cancelamento (`scheduled → cancelled`), IndexedDB `v3` (`appointments` + compatibilidade forward com `VersionError`), `<dialog>` nativo (`ConfirmDialog`), SW por build (`/sw.js?build=<id>`) e helpers offline compartilhados (`resolveOfflineUserId`, `requestShellCache`, `useOnlineStatus`). |
 | **`D08`** | `ACCEPT` | Commitado | Carteira de Comprovantes (`/comprovantes` sem PII SSR): upload de foto comprimida via `<canvas>` (`<= 1600px`, JPEG `0.82` com fundo branco, zero deps) ou PDF (`<= 10 MB`) para `receipts/<uid>/...`, guarda mínima legal ADAB (+365d), IndexedDB `v4` (`receipts` + `receipt_blobs`) com abertura em modo avião, remoção de órfão no Storage em falha de `INSERT`, visualizador `<dialog>` com revogação segura de Object URL e barra inferior completa (5 abas). Validado no Supabase real. |
+| **`D09`** | `ACCEPT` | Commitado (local) | Alertas: banner in-app offline (`deadline-alert-banner.tsx` em `/inicio` e `/offline`, que segue `○`), opt-in Web Push em `/prazos` (5 estados + guia de instalação no iOS, permissão só no clique), RPC `SECURITY DEFINER` `upsert_push_subscription` (reatribui endpoint em celular compartilhado), limpeza da inscrição no logout, `sw.js` com `push`/`notificationclick` (só caminhos internos; foca sem recarregar se já está no destino), Edge Function `send-deadline-alerts` (marco mais urgente, log só após push 2xx, 404/410 apaga inscrição, `CRON_SECRET` em tempo constante) e trava `src/lib/env-example.test.ts` contra segredos no `.env.example`. Validado no Supabase real. |
 
 ---
 
@@ -98,6 +104,12 @@ Ciclo fechado por diff:
    - Diálogos de confirmação usam `useConfirmDialog()` (`src/components/confirm-dialog.tsx`) em vez de `window.confirm`.
    - Ícones PNG permanecem RGB opacos (iOS pinta transparência de preto).
    - Toda barra fixa/banner respeita `env(safe-area-inset-*)` e alvos de toque `>= 48px`.
+6. **Web Push e Segredos (`D09`):**
+   - `VAPID_PRIVATE_KEY`, `CRON_SECRET` e chave de serviço existem **só** nos segredos da Edge Function / Vault / `.env.local`. O cliente lê apenas `NEXT_PUBLIC_VAPID_PUBLIC_KEY`.
+   - `.env.example` só documenta nomes: `src/lib/env-example.test.ts` falha com qualquer `*_KEY`/`*_SECRET`/`*_URL`/`*_TOKEN`/`*_PASSWORD` preenchida, duplicata ou trecho com cara de chave.
+   - Inscrição de push é gravada **só** pela RPC `upsert_push_subscription` (única `SECURITY DEFINER` além de `handle_new_user` e `is_arisba_admin` — lista fechada no teste de schema).
+   - Lógica da Edge Function fica em `supabase/functions/_shared/*.ts` (imports com `.ts`, testada no `npm test`); `send-deadline-alerts/index.ts` só tem `Deno.serve` e fica fora do `tsc`. Regras de prazo espelhadas em `_shared/deadline-rules.ts` com teste de equivalência contra `src/domain/deadlines.ts`.
+   - Endpoints de push aceitos só de FCM, Mozilla, Apple e WNS (allowlist).
 
 ---
 
@@ -106,22 +118,19 @@ Ciclo fechado por diff:
 ### Pendências de Validação Manual
 - **`D06` no Chrome (contra Supabase real):** onboarding completo, cadastro de nota fiscal manual e pela webcam, ação "Marcar como devolvida" e uso offline de `/prazos`.
 - **`D07` no Chrome (contra Supabase real):** filtro de RIs por município, agendamento em RI e na Unidade Fixa, cancelamento e leitura offline de `/agenda`.
+- **`D09` no iPhone:** push com o app instalado pela Tela de Início (Safari, iOS ≥ 16.4). Exige HTTPS público — tentado via túnel `cloudflared`, travado pelo login por e-mail (itens abaixo).
 
 ### Tech Debt Rastreado
-- **`D09` (Push em celular compartilhado):** `push_subscriptions.endpoint` possui `UNIQUE` global. No `D09`, implementar RPC `SECURITY DEFINER` (ou rota server-side) para reatribuir o `endpoint` ao usuário logado sem falhar por RLS.
+- **Deploy / Auth:** trocar **Site URL** e **Redirect URLs** do Supabase Auth para o domínio oficial no deploy. `/auth/callback` monta o redirect com `request.url`; atrás de proxy que reescreve o `Host` (ex.: túnel) aponta para `localhost` — não ocorre em deploy normal.
+- **E-mail:** SMTP padrão do Supabase tem limite muito baixo (confirmação/Magic Link não chegaram no teste). Configurar SMTP próprio antes de produção. Contorno em teste: criar usuário no painel com "Auto Confirm User".
+- **Segredos do `D09`:** os valores de produção de `VAPID_*` e `CRON_SECRET` chegaram a ficar no `.env.example` (nunca commitados) e foram lidos pela review externa. Usuário decidiu não rotacionar agora (26/11/2026).
 - **Pós-MVP:** Magic Link atual usa PKCE (falha se aberto em navegador interno do app de e-mail). Migração para `token_hash` + `verifyOtp` registrada apenas para pós-MVP.
 
 ---
 
-## 6. Roadmap Restante (`D09` a `D10`)
+## 6. Roadmap Restante (`D10`)
 
-- **`D09` (ATIVO) — Alertas In-App + Web Push (VAPID) + Cron Edge Function:**
-  - Banner in-app de prazos críticos (`<= 30d` e vencidos).
-  - Opt-in Web Push com instrução amigável no iOS (exige app instalado na Tela de Início).
-  - Resolver reatribuição de `push_subscriptions.endpoint` via RPC/server-side para celulares compartilhados.
-  - Edge Function (`supabase/functions/`) para disparo agendado dos marcos `90/60/30/7` dias gravando em `nfe_alert_logs` sem duplicatas.
-
-- **`D10` — Painel Operacional ARISBA (`/admin`):**
+- **`D10` (ATIVO) — Painel Operacional ARISBA (`/admin`)** — especificação em `.claude/D10_PROMPT.md`:
   - CRUD de `receiving_events` (criar, editar, desativar `is_active = false`).
   - Tabela de `appointments` filtrável por RI/município/status, exibindo dados do produtor (`profiles`) e volumes totais previstos.
   - Ação de check-in (`scheduled → checked_in`, permitindo ajustar volumes reais entregues).

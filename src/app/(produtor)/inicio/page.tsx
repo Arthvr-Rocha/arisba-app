@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { BrandLogo } from "@/components/brand-logo";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { DeadlineAlertBanner } from "@/components/deadline-alert-banner";
 import { ProducerBottomNav } from "@/components/producer-bottom-nav";
 import { SignOutButton } from "@/components/sign-out-button";
 import { requireRouteAccess } from "@/lib/auth/guard";
@@ -55,6 +56,8 @@ export default async function InicioPage() {
           <h1 className="text-3xl font-bold text-neutral-950">Olá, {firstName}!</h1>
           <p className="text-base text-neutral-800">Município: {profile?.municipality}</p>
         </header>
+
+        <DeadlineAlertBanner />
 
         <nav aria-label="Atalhos" className="grid gap-3">
           <ShortcutCard

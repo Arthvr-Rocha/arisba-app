@@ -3,6 +3,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { ProducerBottomNav } from "@/components/producer-bottom-nav";
 import { requireRouteAccess } from "@/lib/auth/guard";
 import { PrazosView } from "./prazos-view";
+import { PushOptIn } from "./push-opt-in";
 
 export const metadata: Metadata = { title: "Meus Prazos · ARISBA Campo Limpo" };
 
@@ -26,6 +27,7 @@ export default async function PrazosPage() {
           </p>
         </header>
         <PrazosView />
+        <PushOptIn />
       </main>
       <ProducerBottomNav />
     </>

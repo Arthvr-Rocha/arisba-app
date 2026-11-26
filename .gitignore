@@ -11,3 +11,6 @@ npm-debug.log*
 
 # Config e prompts locais do Claude
 .claude/
+
+# Estado local da Supabase CLI (project-ref, versões)
+supabase/.temp/

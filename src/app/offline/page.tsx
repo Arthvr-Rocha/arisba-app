@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { BrandLogo } from "@/components/brand-logo";
+import { DeadlineAlertBanner } from "@/components/deadline-alert-banner";
 import { ProducerBottomNav } from "@/components/producer-bottom-nav";
 import { RetryButton } from "./retry-button";
 
@@ -35,6 +36,9 @@ export default function OfflinePage() {
             Não foi possível abrir esta página agora. Quando a internet voltar, toque em “Tentar novamente”.
           </p>
         </header>
+
+        {/* Lê só o IndexedDB do aparelho (HTML continua sem PII e estático). */}
+        <DeadlineAlertBanner />
 
         <RetryButton />
 

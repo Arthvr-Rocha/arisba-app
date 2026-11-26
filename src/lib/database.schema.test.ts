@@ -25,12 +25,17 @@ function allMatches(pattern: RegExp): RegExpExecArray[] {
   return [...sql.matchAll(pattern)];
 }
 
-/** Corpo de uma função `create [or replace] function public.<name>(...) ... as $$ ... $$`. */
+/** Cabeçalho + corpo de `create [or replace] function public.<name>(<params>) ... as $$ ... $$`. */
 function functionDefinition(name: string): string {
-  const match = new RegExp(`create (?:or replace )?function public\\.${name}\\(\\)(.*?)\\$\\$(.*?)\\$\\$`).exec(sql);
+  const match = new RegExp(`create (?:or replace )?function public\\.${name}\\(([^)]*)\\)(.*?)\\$\\$(.*?)\\$\\$`).exec(sql);
   if (!match) throw new Error(`Função public.${name} não encontrada nas migrations`);
-  return `${match[1] ?? ""} ${match[2] ?? ""}`;
+  return `${match[2] ?? ""} ${match[3] ?? ""}`;
 }
+
+/** Funções `create function public.<nome>(...)` declaradas SECURITY DEFINER (com ou sem parâmetros). */
+const securityDefinerFunctions = allMatches(/create (?:or replace )?function public\.(\w+)\(([^)]*)\)(.*?)\$\$/g)
+  .filter((m) => (m[3] ?? "").includes("security definer"))
+  .map((m) => ({ name: m[1] ?? "", header: m[3] ?? "" }));
 
 interface Policy {
   name: string;
@@ -50,6 +55,7 @@ describe("migrations: arquivos", () => {
       "202611240001_initial_schema.sql",
       "202611240002_rls_and_storage.sql",
       "202611250001_explicit_grants.sql",
+      "202611250002_upsert_push_subscription.sql",
     ]);
   });
 });
@@ -181,14 +187,50 @@ describe("migrations: funções SECURITY DEFINER", () => {
     expect(sql).toMatch(/create trigger on_auth_user_created after insert on auth\.users/);
   });
 
+  it("encontra as 3 funções SECURITY DEFINER (com e sem parâmetros)", () => {
+    expect(securityDefinerFunctions.map((f) => f.name).sort()).toEqual([
+      "handle_new_user",
+      "is_arisba_admin",
+      "upsert_push_subscription",
+    ]);
+  });
+
   it("toda função SECURITY DEFINER fixa o search_path", () => {
-    const definers = allMatches(/create (?:or replace )?function (public\.\w+)\(\)(.*?)\$\$/g).filter((m) =>
-      (m[2] ?? "").includes("security definer"),
-    );
-    expect(definers.length).toBeGreaterThan(0);
-    for (const m of definers) {
-      expect(m[2], `${m[1]} sem search_path`).toContain("set search_path = public");
+    for (const fn of securityDefinerFunctions) {
+      expect(fn.header, `${fn.name} sem search_path`).toContain("set search_path = public");
     }
+  });
+
+  it("toda função SECURITY DEFINER revoga EXECUTE de public e anon", () => {
+    for (const fn of securityDefinerFunctions) {
+      const revoke = new RegExp(`revoke execute on function public\\.${fn.name}\\([^)]*\\) from ([^;]*);`).exec(sql);
+      expect(revoke, `${fn.name} sem revoke execute`).not.toBeNull();
+      const roles = (revoke?.[1] ?? "").split(",").map((role) => role.trim());
+      expect(roles).toContain("public");
+      expect(roles).toContain("anon");
+    }
+  });
+
+  it("nenhuma função SECURITY DEFINER concede EXECUTE para anon/public", () => {
+    for (const m of allMatches(/grant execute on function public\.(\w+)\([^)]*\) to ([^;]*);/g)) {
+      const roles = (m[2] ?? "").split(",").map((role) => role.trim());
+      expect(roles, `${m[1]} concedida a anon/public`).not.toContain("anon");
+      expect(roles).not.toContain("public");
+    }
+  });
+
+  it("upsert_push_subscription: sessão obrigatória, user_id de auth.uid() e reatribuição do endpoint", () => {
+    const definition = functionDefinition("upsert_push_subscription");
+    expect(definition).toContain("security definer");
+    expect(definition).toContain("set search_path = public");
+    expect(definition).toContain("v_user_id uuid := (select auth.uid())");
+    expect(definition).toMatch(/if v_user_id is null then raise exception '[^']+' using errcode = '42501'/);
+    expect(definition).toContain("values (v_user_id, p_endpoint, p_p256dh, p_auth,");
+    expect(definition).toContain("on conflict (endpoint) do update set user_id = excluded.user_id");
+    expect(definition).toContain("p_endpoint !~ '^https://'");
+    expect(sql).toMatch(
+      /grant execute on function public\.upsert_push_subscription\(text, text, text, text\) to authenticated, service_role;/,
+    );
   });
 
   it("trigger anti-escalação bloqueia troca de role por anon/authenticated", () => {

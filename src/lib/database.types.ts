@@ -348,6 +348,16 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
       };
+      /** D09: registra/reatribui o endpoint de push ao usuário logado (SECURITY DEFINER). */
+      upsert_push_subscription: {
+        Args: {
+          p_endpoint: string;
+          p_p256dh: string;
+          p_auth: string;
+          p_user_agent?: string | null;
+        };
+        Returns: string;
+      };
     };
     Enums: {
       user_role: "producer" | "arisba_admin";

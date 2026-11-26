@@ -19,6 +19,9 @@
  * cascas de builds anteriores são apagadas (HTML antigo + JS antigo poderia,
  * por exemplo, abrir o IndexedDB numa versão já ultrapassada).
  *
+ * Push (D09): `push` exibe a notificação do payload `{ title, body, url, tag }`
+ * e `notificationclick` abre/foca o app apenas em caminhos internos (padrão /prazos).
+ *
  * Ao mudar este arquivo de forma incompatível, suba CACHE_VERSION.
  */
 
@@ -189,6 +192,104 @@ async function networkFirstNavigation(event, pathname) {
     return offlineFallback(pathname);
   }
 }
+
+// -----------------------------------------------------------------------------
+// Web Push (D09): avisos de vencimento 90/60/30/7 dias.
+// -----------------------------------------------------------------------------
+const DEFAULT_NOTIFICATION = {
+  title: "Prazo de devolução — ARISBA",
+  body: "Você tem nota fiscal com prazo de devolução chegando. Toque para ver.",
+  url: "/prazos",
+  tag: "arisba-prazos",
+};
+
+/** Só caminhos internos (mesma origem); qualquer outra coisa vira /prazos. */
+function safeInternalPath(value) {
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
+    return DEFAULT_NOTIFICATION.url;
+  }
+  try {
+    const url = new URL(value, self.location.origin);
+    if (url.origin !== self.location.origin) return DEFAULT_NOTIFICATION.url;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return DEFAULT_NOTIFICATION.url;
+  }
+}
+
+/** Caminho + query (sem hash) de uma URL absoluta ou de um caminho interno. */
+function pathAndSearch(value) {
+  const url = new URL(value, self.location.origin);
+  return `${url.pathname}${url.search}`;
+}
+
+/** Foca a janela; `false` se o navegador recusar (aba em segundo plano, cliente não controlado). */
+async function focusClient(client) {
+  try {
+    await client.focus();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function shortText(value, fallback, max) {
+  return typeof value === "string" && value.trim() ? value.trim().slice(0, max) : fallback;
+}
+
+/** Payload JSON `{ title, body, url, tag }`; texto puro vira o corpo; vazio usa o padrão. */
+function parsePushPayload(data) {
+  if (!data) return { ...DEFAULT_NOTIFICATION };
+  let parsed = null;
+  try {
+    parsed = data.json();
+  } catch {
+    parsed = { body: data.text() };
+  }
+  if (!parsed || typeof parsed !== "object") parsed = {};
+  return {
+    title: shortText(parsed.title, DEFAULT_NOTIFICATION.title, 80),
+    body: shortText(parsed.body, DEFAULT_NOTIFICATION.body, 240),
+    url: safeInternalPath(parsed.url),
+    tag: shortText(parsed.tag, DEFAULT_NOTIFICATION.tag, 64),
+  };
+}
+
+self.addEventListener("push", (event) => {
+  // userVisibleOnly: todo push precisa exibir notificação (o Safari revoga se não exibir).
+  const payload = parsePushPayload(event.data);
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: payload.tag,
+      lang: "pt-BR",
+      data: { url: payload.url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = safeInternalPath(event.notification.data && event.notification.data.url);
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const existing = windows.find((client) => new URL(client.url).origin === self.location.origin);
+      if (existing && (await focusClient(existing))) {
+        // Já na tela de destino: só foca, sem recarregar (não perde formulário em preenchimento).
+        if (pathAndSearch(existing.url) === pathAndSearch(target)) return;
+        if ("navigate" in existing) {
+          const navigated = await existing.navigate(target).catch(() => null);
+          if (navigated) return;
+        }
+      }
+      // Sem janela, foco recusado ou navegação indisponível: abre uma janela nova.
+      await self.clients.openWindow(target);
+    })(),
+  );
+});
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
