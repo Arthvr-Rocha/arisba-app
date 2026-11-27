@@ -6,9 +6,11 @@ import {
   getLocalReceipt,
   getReceiptBlob,
   listCachedReceiptIds,
+  listLocalReturnReceipts,
   replaceLocalAppointments,
   type LocalAppointment,
   type LocalReceipt,
+  type LocalReturnReceipt,
 } from "@/lib/offline/db";
 import type { RemoteFailureKind, RemoteResult } from "@/lib/offline/nfe-repository";
 import type { PreparedReceiptFile } from "./image-compression";
@@ -31,6 +33,10 @@ function photo(content = "jpeg-bytes"): PreparedReceiptFile {
 class FakeReceiptsRemote implements ReceiptsRemoteRepository {
   files = new Map<string, Blob>();
   rows = new Map<string, LocalReceipt>();
+  /** Comprovantes de Devolução (o RLS só devolve os do próprio usuário). */
+  issued: LocalReturnReceipt[] = [];
+  /** Só a lista de Comprovantes de Devolução falha (o resto responde). */
+  issuedOffline = false;
   calls: string[] = [];
   offline = false;
   failInsert: RemoteFailureKind | null = null;
@@ -45,6 +51,12 @@ class FakeReceiptsRemote implements ReceiptsRemoteRepository {
   async listMyReceipts(userId: string): Promise<RemoteResult<LocalReceipt[]>> {
     this.calls.push("list");
     return this.down() ?? { ok: true, data: [...this.rows.values()].filter((row) => row.user_id === userId) };
+  }
+
+  async listMyReturnReceipts(userId: string): Promise<RemoteResult<LocalReturnReceipt[]>> {
+    this.calls.push("list-issued");
+    if (this.issuedOffline) return { ok: false, kind: "retryable", message: "Failed to fetch" };
+    return this.down() ?? { ok: true, data: this.issued.filter((row) => row.user_id === userId) };
   }
 
   async uploadFile(path: string, blob: Blob): Promise<RemoteResult> {
@@ -256,6 +268,90 @@ describe("leitura offline e cache de arquivos", () => {
     remote.offline = true;
     expect(await service.refresh(USER)).toEqual({ ok: false, offline: true });
     expect((await service.listReceipts(USER)).map((r) => r.id)).toEqual([receipt.id]);
+  });
+});
+
+/** Comprovante de Devolução de teste (números gerados, sem dados reais). */
+function issuedReceipt(overrides: Partial<LocalReturnReceipt> = {}): LocalReturnReceipt {
+  return {
+    id: "rr-1",
+    appointment_id: MY_APPOINTMENT,
+    user_id: USER,
+    receipt_year: 2026,
+    receipt_seq: 1,
+    receipt_number: "ARISBA-2026-000001",
+    verification_code: "ABCDE-FGHJK-MNPQR-STVWX-YZ0123",
+    status: "valid",
+    issued_at: "2026-11-24T13:45:00Z",
+    issued_by: "op",
+    issued_by_name: "Encarregado Teste",
+    producer_name: "Produtor Teste",
+    producer_municipality: "Itabuna",
+    producer_cpf_cnpj: "52998224725",
+    destination_type: "receiving_event",
+    location_name: "Parque de Exposições",
+    location_municipality: "Itabuna",
+    location_address: "Av. Principal, s/n",
+    scheduled_date: "2026-11-24",
+    items: [
+      { group: "lavavel_nao_contaminada", material: "pead", volume: "1", quantity: 63 },
+      { group: "nao_lavavel_contaminada", material: "plastico_flexivel", kg: 2 },
+    ],
+    carrier_name: null,
+    carrier_document: null,
+    notes: null,
+    cancelled_at: null,
+    cancelled_by: null,
+    cancelled_by_name: null,
+    ...overrides,
+  };
+}
+
+describe("Comprovantes de Devolução na Carteira (ticket 05)", () => {
+  it("refresh guarda os Comprovantes de Devolução do Produtor no aparelho; depois lê sem internet", async () => {
+    remote.issued = [issuedReceipt(), issuedReceipt({ id: "rr-2", receipt_number: "ARISBA-2026-000002", issued_at: "2026-11-25T12:00:00Z" })];
+    expect(await service.refresh(USER)).toEqual({ ok: true, offline: false });
+
+    remote.offline = true;
+    expect(await service.refresh(USER)).toEqual({ ok: false, offline: true });
+    expect((await service.listReturnReceipts(USER)).map((r) => r.receipt_number)).toEqual([
+      "ARISBA-2026-000002",
+      "ARISBA-2026-000001",
+    ]);
+  });
+
+  it("nunca guarda Comprovante de outro usuário", async () => {
+    remote.issued = [issuedReceipt(), issuedReceipt({ id: "alheio", user_id: OTHER_USER })];
+    await service.refresh(USER);
+    expect((await listLocalReturnReceipts(USER)).map((r) => r.id)).toEqual(["rr-1"]);
+    expect(await listLocalReturnReceipts(OTHER_USER)).toEqual([]);
+  });
+
+  it("cancelado pela ARISBA continua na Carteira, marcado como cancelado", async () => {
+    remote.issued = [issuedReceipt()];
+    await service.refresh(USER);
+    remote.issued = [issuedReceipt({ status: "cancelled", cancelled_at: "2026-11-25T10:00:00Z", cancelled_by_name: "Gerente Teste" })];
+    await service.refresh(USER);
+    const [stored] = await service.listReturnReceipts(USER);
+    expect(stored?.status).toBe("cancelled");
+    expect(stored?.cancelled_by_name).toBe("Gerente Teste");
+  });
+
+  it("falha só na lista dos emitidos: mantém os emitidos do aparelho e atualiza os anexados", async () => {
+    remote.issued = [issuedReceipt()];
+    await service.refresh(USER);
+    remote.issuedOffline = true;
+    remote.issued = [];
+    expect(await service.refresh(USER)).toEqual({ ok: false, offline: true });
+    expect((await service.listReturnReceipts(USER)).map((r) => r.id)).toEqual(["rr-1"]);
+  });
+
+  it("sair da conta apaga os Comprovantes de Devolução do aparelho", async () => {
+    remote.issued = [issuedReceipt()];
+    await service.refresh(USER);
+    expect(await service.listReturnReceipts(USER)).toHaveLength(1);
+    await clearOfflineDb();
+    expect(await service.listReturnReceipts(USER)).toEqual([]);
   });
 });
 

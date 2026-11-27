@@ -3,9 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useConfirmDialog } from "@/components/confirm-dialog";
 import { FIXED_UNIT } from "@/lib/agenda/fixed-unit";
-import type { LocalReceipt } from "@/lib/offline/db";
+import type { LocalReceipt, LocalReturnReceipt } from "@/lib/offline/db";
 import { requestShellCache } from "@/lib/offline/session-user";
+import { walletEntries } from "@/lib/receipts/return-receipt-view";
 import { ReceiptCard } from "./receipt-card";
+import { ReturnReceiptCard } from "./return-receipt-card";
+import { ReturnReceiptDocument } from "./return-receipt-document";
 import { ReceiptForm } from "./receipt-form";
 import { ReceiptViewer } from "./receipt-viewer";
 import { useReceipts } from "./use-receipts";
@@ -22,6 +25,7 @@ export function ComprovantesView() {
   const { confirm, dialog } = useConfirmDialog();
   const [formOpen, setFormOpen] = useState(false);
   const [viewer, setViewer] = useState<ViewerState | null>(null);
+  const [openDocument, setOpenDocument] = useState<LocalReturnReceipt | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const viewerUrlRef = useRef<string | null>(null);
@@ -128,7 +132,9 @@ export function ComprovantesView() {
     );
   }
 
-  const savedCount = state.receipts.filter((receipt) => state.cachedIds.has(receipt.id)).length;
+  const entries = walletEntries(state.returnReceipts, state.receipts);
+  const savedCount =
+    state.returnReceipts.length + state.receipts.filter((receipt) => state.cachedIds.has(receipt.id)).length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -171,31 +177,46 @@ export function ComprovantesView() {
 
       {state.phase === "loading" ? (
         <p className="text-lg text-neutral-800">Carregando seus comprovantes…</p>
-      ) : state.receipts.length === 0 ? (
+      ) : entries.length === 0 ? (
         <p className="rounded-lg border-2 border-dashed border-neutral-400 p-4 text-lg text-neutral-800">
-          Nenhum comprovante guardado. Depois de entregar as embalagens, fotografe o comprovante e guarde aqui.
+          Nenhum comprovante ainda. Quando a ARISBA fizer o check-in da sua entrega, o comprovante aparece aqui sozinho.
+          Entregou em outro lugar? Fotografe o comprovante e guarde aqui.
         </p>
       ) : (
         <>
           <p className="text-base font-semibold text-neutral-900">
-            {savedCount} de {state.receipts.length} salvos no aparelho para mostrar ao fiscal sem internet.
+            {savedCount} de {entries.length} salvos no aparelho para mostrar ao fiscal sem internet.
           </p>
           <ul className="flex flex-col gap-3">
-            {state.receipts.map((receipt) => (
-              <li key={receipt.id}>
-                <ReceiptCard
-                  receipt={receipt}
-                  today={state.today}
-                  savedOnDevice={state.cachedIds.has(receipt.id)}
-                  appointment={receipt.appointment_id ? (appointmentsById.get(receipt.appointment_id) ?? null) : null}
-                  fixedUnitName={FIXED_UNIT.name}
-                  busy={busyId === receipt.id}
-                  onView={() => void handleView(receipt)}
-                  onSave={() => void handleSave(receipt)}
-                  onDelete={() => void handleDelete(receipt)}
-                />
-              </li>
-            ))}
+            {entries.map((entry) => {
+              if (entry.kind === "issued") {
+                return (
+                  <li key={`emitido-${entry.receipt.id}`}>
+                    <ReturnReceiptCard
+                      receipt={entry.receipt}
+                      today={state.today}
+                      onOpen={() => setOpenDocument(entry.receipt)}
+                    />
+                  </li>
+                );
+              }
+              const receipt = entry.receipt;
+              return (
+                <li key={receipt.id}>
+                  <ReceiptCard
+                    receipt={receipt}
+                    today={state.today}
+                    savedOnDevice={state.cachedIds.has(receipt.id)}
+                    appointment={receipt.appointment_id ? (appointmentsById.get(receipt.appointment_id) ?? null) : null}
+                    fixedUnitName={FIXED_UNIT.name}
+                    busy={busyId === receipt.id}
+                    onView={() => void handleView(receipt)}
+                    onSave={() => void handleSave(receipt)}
+                    onDelete={() => void handleDelete(receipt)}
+                  />
+                </li>
+              );
+            })}
           </ul>
         </>
       )}
@@ -208,6 +229,9 @@ export function ComprovantesView() {
           fromDevice={viewer.fromDevice}
           onClose={closeViewer}
         />
+      )}
+      {openDocument && (
+        <ReturnReceiptDocument receipt={openDocument} today={state.today} onClose={() => setOpenDocument(null)} />
       )}
       {dialog}
     </div>

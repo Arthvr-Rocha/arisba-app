@@ -41,6 +41,9 @@ export function ReceiptCard({
 
   return (
     <article className="flex flex-col gap-3 rounded-xl border-2 border-neutral-300 bg-white p-4">
+      <span className="inline-flex w-fit items-center rounded-full border-2 border-neutral-700 bg-white px-3 py-1 text-sm font-bold text-neutral-900">
+        Anexado por você
+      </span>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-col gap-0.5">
           <p className="text-sm font-semibold uppercase tracking-wide text-green-800">Entrega</p>

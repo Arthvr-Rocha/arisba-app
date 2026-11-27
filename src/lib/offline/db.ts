@@ -5,6 +5,7 @@ import {
   type IDBPObjectStore,
   type StoreNames,
 } from "idb";
+import type { ReceivedLine } from "@/domain/receiving-groups";
 import type { Json, Tables } from "@/lib/database.types";
 
 /**
@@ -16,9 +17,11 @@ import type { Json, Tables } from "@/lib/database.types";
  *           `recordId`; `nfe_records` ganha `syncStatus`/`syncError`.
  * v3 (D07): store `appointments` (agendamentos do produtor + snapshot do RI).
  * v4 (D08): store `receipts` (metadados dos comprovantes; binários em `receipt_blobs`).
+ * v5 (Fase 2 · ticket 05): store `return_receipts` (Comprovantes de Devolução
+ *           emitidos pela ARISBA no Check-in; via do Produtor, abre sem internet).
  */
 export const OFFLINE_DB_NAME = "arisba-offline";
-export const OFFLINE_DB_VERSION = 4;
+export const OFFLINE_DB_VERSION = 5;
 
 export type SyncEntity = "nfe_records" | "appointments" | "receipts" | "profiles";
 export type SyncOperationType = "create" | "update" | "mark_returned" | "delete";
@@ -59,6 +62,9 @@ export type LocalAppointment = Tables<"appointments"> & {
 
 /** Comprovante de devolução como guardado no aparelho (linha de `public.receipts`). */
 export type LocalReceipt = Tables<"receipts">;
+
+/** Comprovante de Devolução (via do Produtor), como vem do servidor. */
+export type LocalReturnReceipt = Omit<Tables<"return_receipts">, "items"> & { items: ReceivedLine[] };
 
 export interface ReceiptBlobRecord {
   receiptId: string;
@@ -103,6 +109,11 @@ export interface ArisbaOfflineSchema extends DBSchema {
     key: string;
     value: ReceiptBlobRecord;
   };
+  return_receipts: {
+    key: string;
+    value: LocalReturnReceipt;
+    indexes: { by_issued_at: string };
+  };
   meta: {
     key: string;
     value: MetaRecord;
@@ -125,6 +136,7 @@ export const OFFLINE_STORES: readonly OfflineStoreName[] = [
   "appointments",
   "receipts",
   "receipt_blobs",
+  "return_receipts",
   "meta",
 ];
 
@@ -211,6 +223,10 @@ function openVersionedDb(): Promise<OfflineDb> {
 
       if (oldVersion < 4) {
         db.createObjectStore("receipts", { keyPath: "id" }).createIndex("by_delivered_at", "delivered_at");
+      }
+
+      if (oldVersion < 5) {
+        db.createObjectStore("return_receipts", { keyPath: "id" }).createIndex("by_issued_at", "issued_at");
       }
     },
     ...connectionHandlers,
@@ -456,6 +472,31 @@ export async function deleteReceiptBlob(receiptId: string): Promise<void> {
 export async function listCachedReceiptIds(): Promise<string[]> {
   const db = await openOfflineDb();
   return db.getAllKeys("receipt_blobs");
+}
+
+// ---------------------------------------------------------------------------
+// return_receipts (Comprovantes de Devolução emitidos pela ARISBA)
+// ---------------------------------------------------------------------------
+
+/** Substitui os Comprovantes de Devolução guardados pela lista do servidor (só os do usuário). */
+export async function replaceLocalReturnReceipts(userId: string, rows: readonly LocalReturnReceipt[]): Promise<void> {
+  const db = await openOfflineDb();
+  const tx = db.transaction("return_receipts", "readwrite");
+  await tx.store.clear();
+  for (const row of rows) if (row.user_id === userId) await tx.store.put(row);
+  await tx.done;
+}
+
+/** Comprovantes de Devolução do usuário, do mais recente ao mais antigo. */
+export async function listLocalReturnReceipts(userId: string): Promise<LocalReturnReceipt[]> {
+  const db = await openOfflineDb();
+  const rows = await db.getAll("return_receipts");
+  return rows.filter((row) => row.user_id === userId).sort((a, b) => b.issued_at.localeCompare(a.issued_at));
+}
+
+export async function getLocalReturnReceipt(id: string): Promise<LocalReturnReceipt | undefined> {
+  const db = await openOfflineDb();
+  return db.get("return_receipts", id);
 }
 
 // ---------------------------------------------------------------------------

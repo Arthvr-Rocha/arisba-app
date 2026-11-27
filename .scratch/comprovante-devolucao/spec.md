@@ -131,6 +131,12 @@ Quem chega sem o app continua recebendo o Talão de papel no Piloto (D-8).
 - Lista de Agendamentos mostra o Número do Comprovante e permite buscar por ele.
 - Planilha .xlsx (só Gestor): colunas de previsão e de recebido por Grupo de Recebimento, Número do Comprovante, situação, quem recebeu, Portador. Gerada por `src/lib/admin/xlsx.ts` (sem dependências; troca do CSV em 27/11/2026).
 
+### Assinaturas e SIP (decisões da gerente, 27/11/2026)
+- **Assinatura com o dedo no Check-in**, como no Talão: **"Recebido por"** assinado pelo funcionário da ARISBA que recebeu (cada um com a própria conta) e **"Devolvido por"** assinado por quem entregou (o Produtor ou o Portador). As duas saem no Comprovante, na Carteira e no PDF. Ticket 08.
+- **SIP do Sistema Campo Limpo (inpEV):** a gerente lança cada Talão/Comprovante no SIP, que gera a nota de devolução oficial com QR próprio. O app **não se integra** ao SIP (fora de escopo). A nota do SIP vai para o Produtor quando ele pede a versão eletrônica; ele pode guardá-la na Carteira como Comprovante Anexado.
+- **Fiscalização aceita um ou outro:** a nota de devolução do SIP **ou** o Comprovante da ARISBA. Por isso a verificação pública e o QR da ARISBA (ticket 06) **continuam**: provam o Comprovante do app enquanto a nota do SIP não existe ou quando o Produtor não a pediu.
+- O lançamento no SIP pode acontecer até 1 ano depois da entrega; até lá, o Comprovante do app é a prova do Produtor.
+
 ## Testing Decisions
 
 Bons testes checam comportamento visível pelas interfaces dos módulos, não detalhes internos. Seams confirmados com o usuário:

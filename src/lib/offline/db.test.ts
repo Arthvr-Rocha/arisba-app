@@ -68,12 +68,12 @@ afterEach(() => {
 });
 
 describe("openOfflineDb", () => {
-  it("cria o banco v4 com as 7 stores, keyPaths e índices", async () => {
+  it("cria o banco v5 com as 8 stores, keyPaths e índices", async () => {
     const db = await openOfflineDb();
     expect(db.name).toBe(OFFLINE_DB_NAME);
     expect(db.version).toBe(OFFLINE_DB_VERSION);
-    expect(OFFLINE_DB_VERSION).toBe(4);
-    expect(OFFLINE_STORES).toHaveLength(7);
+    expect(OFFLINE_DB_VERSION).toBe(5);
+    expect(OFFLINE_STORES).toHaveLength(8);
     expect([...db.objectStoreNames].sort()).toEqual([...OFFLINE_STORES].sort());
 
     const tx = db.transaction([...OFFLINE_STORES], "readonly");
@@ -89,6 +89,8 @@ describe("openOfflineDb", () => {
     expect(tx.objectStore("receipts").keyPath).toBe("id");
     expect([...tx.objectStore("receipts").indexNames]).toEqual(["by_delivered_at"]);
     expect(tx.objectStore("receipt_blobs").keyPath).toBe("receiptId");
+    expect(tx.objectStore("return_receipts").keyPath).toBe("id");
+    expect([...tx.objectStore("return_receipts").indexNames]).toEqual(["by_issued_at"]);
     expect(tx.objectStore("meta").keyPath).toBe("key");
     await tx.done;
   });
@@ -102,8 +104,8 @@ describe("openOfflineDb", () => {
   });
 });
 
-describe("migração v1 → v4", () => {
-  it("numera a fila existente por createdAt, marca NF-e antigas como synced e cria appointments e receipts", async () => {
+describe("migração v1 → v5", () => {
+  it("numera a fila existente por createdAt, marca NF-e antigas como synced e cria appointments, receipts e return_receipts", async () => {
     await closeOfflineDb();
     await deleteDB(OFFLINE_DB_NAME);
 
@@ -136,7 +138,8 @@ describe("migração v1 → v4", () => {
     expect(next.seq).toBe(3);
     expect((await openOfflineDb()).objectStoreNames.contains("appointments")).toBe(true);
     expect((await openOfflineDb()).objectStoreNames.contains("receipts")).toBe(true);
-    expect((await openOfflineDb()).version).toBe(4);
+    expect((await openOfflineDb()).objectStoreNames.contains("return_receipts")).toBe(true);
+    expect((await openOfflineDb()).version).toBe(5);
   });
 });
 

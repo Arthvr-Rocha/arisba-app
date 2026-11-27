@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CreateReceiptInput } from "@/domain/schemas";
-import { listLocalAppointments, type LocalAppointment, type LocalReceipt } from "@/lib/offline/db";
+import { listLocalAppointments, type LocalAppointment, type LocalReceipt, type LocalReturnReceipt } from "@/lib/offline/db";
 import { resolveOfflineUserId } from "@/lib/offline/session-user";
 import type { PreparedReceiptFile } from "@/lib/receipts/image-compression";
 import { createSupabaseReceiptsRepository } from "@/lib/receipts/receipts-repository";
@@ -15,6 +15,8 @@ export interface ReceiptsState {
   phase: ReceiptsPhase;
   today: string;
   receipts: LocalReceipt[];
+  /** Comprovantes de Devolução emitidos pela ARISBA (do aparelho). */
+  returnReceipts: LocalReturnReceipt[];
   /** Ids com o arquivo salvo no aparelho (abrem sem internet). */
   cachedIds: Set<string>;
   appointments: LocalAppointment[];
@@ -34,6 +36,7 @@ export function useReceipts() {
     phase: "loading",
     today: "",
     receipts: [],
+    returnReceipts: [],
     cachedIds: new Set(),
     appointments: [],
     refreshing: false,
@@ -44,8 +47,9 @@ export function useReceipts() {
   const reload = useCallback(async () => {
     const context = contextRef.current;
     if (!context) return;
-    const [receipts, cachedIds, appointments] = await Promise.all([
+    const [receipts, returnReceipts, cachedIds, appointments] = await Promise.all([
       context.service.listReceipts(context.userId),
+      context.service.listReturnReceipts(context.userId),
       context.service.listCachedIds(),
       listLocalAppointments(context.userId),
     ]);
@@ -54,6 +58,7 @@ export function useReceipts() {
       phase: "ready",
       today: context.service.today(),
       receipts,
+      returnReceipts,
       cachedIds: new Set(cachedIds),
       appointments,
     }));

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, TablesInsert } from "@/lib/database.types";
-import type { LocalReceipt } from "@/lib/offline/db";
+import type { LocalReceipt, LocalReturnReceipt } from "@/lib/offline/db";
 import { classifyRemoteError, type RemoteFailureKind, type RemoteResult } from "@/lib/offline/nfe-repository";
 
 const BUCKET = "receipts";
@@ -13,6 +13,8 @@ export type ReceiptInsertPayload = Pick<
 /** Contrato do servidor (tabela `public.receipts` + bucket privado `receipts`), mockável nos testes. */
 export interface ReceiptsRemoteRepository {
   listMyReceipts(userId: string): Promise<RemoteResult<LocalReceipt[]>>;
+  /** Comprovantes de Devolução emitidos pela ARISBA para o usuário (RLS: só os próprios). */
+  listMyReturnReceipts(userId: string): Promise<RemoteResult<LocalReturnReceipt[]>>;
   uploadFile(storagePath: string, blob: Blob, mimeType: string): Promise<RemoteResult>;
   insertReceipt(payload: ReceiptInsertPayload): Promise<RemoteResult<LocalReceipt>>;
   downloadFile(storagePath: string): Promise<RemoteResult<Blob>>;
@@ -51,6 +53,19 @@ function storageFailure(error: unknown): { ok: false; kind: RemoteFailureKind; m
 /** Adaptador real. RLS/Storage exigem caminho `<auth.uid()>/...` e dono = usuário logado. */
 export function createSupabaseReceiptsRepository(supabase: SupabaseClient<Database>): ReceiptsRemoteRepository {
   return {
+    async listMyReturnReceipts(userId) {
+      try {
+        const { data, error } = await supabase
+          .from("return_receipts")
+          .select("*")
+          .eq("user_id", userId)
+          .order("issued_at", { ascending: false });
+        return error ? dbFailure(error) : { ok: true, data: (data ?? []) as unknown as LocalReturnReceipt[] };
+      } catch (error) {
+        return dbFailure(error);
+      }
+    },
+
     async listMyReceipts(userId) {
       try {
         const { data, error } = await supabase

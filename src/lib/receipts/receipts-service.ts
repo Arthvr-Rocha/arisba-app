@@ -8,10 +8,13 @@ import {
   listCachedReceiptIds,
   listLocalAppointments,
   listLocalReceipts,
+  listLocalReturnReceipts,
   putLocalReceiptWithBlob,
   putReceiptBlob,
   replaceLocalReceipts,
+  replaceLocalReturnReceipts,
   type LocalReceipt,
+  type LocalReturnReceipt,
 } from "@/lib/offline/db";
 import type { PreparedReceiptFile } from "./image-compression";
 import { FILE_MESSAGES } from "./image-compression";
@@ -71,12 +74,28 @@ export class ReceiptsService {
     return listCachedReceiptIds();
   }
 
-  /** Atualiza a lista do servidor; apaga localmente (inclusive o arquivo) o que foi excluído lá. */
+  /** Comprovantes de Devolução emitidos pela ARISBA (do aparelho, abre sem internet). */
+  listReturnReceipts(userId: string): Promise<LocalReturnReceipt[]> {
+    return listLocalReturnReceipts(userId);
+  }
+
+  /**
+   * Atualiza do servidor os Comprovantes Anexados e os de Devolução; apaga
+   * localmente (inclusive o arquivo) o que foi excluído lá. Cada lista só é
+   * trocada se a sua leitura deu certo: sem rede, o aparelho mantém o que tem.
+   */
   async refresh(userId: string): Promise<{ ok: boolean; offline: boolean }> {
-    const result = await this.repository.listMyReceipts(userId);
-    if (!result.ok) return { ok: false, offline: result.kind === "retryable" };
-    await replaceLocalReceipts(userId, result.data);
-    return { ok: true, offline: false };
+    const [attached, issued] = await Promise.all([
+      this.repository.listMyReceipts(userId),
+      this.repository.listMyReturnReceipts(userId),
+    ]);
+    if (attached.ok) await replaceLocalReceipts(userId, attached.data);
+    if (issued.ok) await replaceLocalReturnReceipts(userId, issued.data);
+    const failures = [attached, issued].filter((result) => !result.ok);
+    return {
+      ok: failures.length === 0,
+      offline: failures.some((result) => !result.ok && result.kind === "retryable"),
+    };
   }
 
   /** Baixa em segundo plano os arquivos que ainda não estão no aparelho. Para na primeira falha de rede. */
