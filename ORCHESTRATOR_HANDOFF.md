@@ -33,6 +33,7 @@ Ciclo fechado por diff:
 
 ### Estado do Git e Ambiente Local
 - **No GitHub (`origin/main`, push em 27/11/2026 até `4cf9a1f`):** tudo do MVP (`D01`–`D10`, `D03-hotfix`, `brand`) e da Fase 2 aceita: `F2-01` (`33b604a`), planilha `.xlsx` (`729cc39`) e `F2-02` (`4cf9a1f`).
+- **Produção (Vercel, time "Arisbna", plano Hobby):** projeto `arisba-app` ligado ao GitHub; **cada push na `main` publica sozinho**. Endereços: `https://arisba-app-arisbna.vercel.app` (é o **Site URL** do Supabase Auth: use este para Magic Link/redefinir senha) e `https://arisba-app.vercel.app` (não está nas Redirect URLs do Supabase: login por e-mail e senha funciona; link por e-mail cai no outro endereço). Variáveis públicas `NEXT_PUBLIC_*` configuradas. Conferido em 27/11/2026 com o deploy de `69aabdc`: `/admin` carrega Agendamentos e Comprovantes.
 - **`F2-01` (papel Operador):** migrations `202611270001` e `202611270002` **aplicadas no Supabase real em 27/11/2026** (SQL Editor, execuções separadas). Conferido no banco: enum com `arisba_operator`, `is_arisba_staff()` sem EXECUTE para `anon`, trigger com "é staff" + trava de cancelamento, policies `*_staff` no lugar das `*_admin` de leitura/Check-in e escrita de RIs ainda `*_admin`. Falta trocar o papel do encarregado (seção 5).
 - **Fora do git (ignorado/não rastreado intencionalmente):** `"arisba logo.png"` (arquivo fonte original de ~760 KB na raiz), `.env.local`, `.claude/` e `supabase/.temp/` (ignorados no `.gitignore`, exceto o logo, que só fica fora do staging).
 - **Ambiente & Supabase Real:**
@@ -178,7 +179,7 @@ Ciclo fechado por diff:
   4. No app, logado como Operador: `/admin` abre; Agendamentos de RIs e da Unidade Fixa aparecem; check-in e desfazer funcionam; não aparecem "+ Novo RI", "Editar", "Desativar/Reativar", "Cancelar agendamento" nem "Exportar planilha (Excel)". Logado como a gerente, tudo continua aparecendo.
 - [ ] **`D10` com escrita no `/admin`:** criar RI → agendar como produtor → conferir carga, check-in com ajuste, desfazer, cancelar, desativar/reativar, Esc na confirmação de mudança de data (RI com agendado) e **abrir a planilha (.xlsx) no Excel**.
 - [ ] **`D09` no iPhone:** push com o app instalado pela Tela de Início (Safari, iOS ≥ 16.4). Exige HTTPS público.
-- [ ] **Deploy:** ajustar **Site URL** e **Redirect URLs** do Supabase Auth para o domínio oficial.
+- [ ] **Deploy:** já publicado na Vercel (ver Estado do Git). Falta só o **domínio oficial**; quando houver, ajustar **Site URL** e **Redirect URLs** do Supabase Auth (hoje: `arisba-app-arisbna.vercel.app`). Opcional: incluir `https://arisba-app.vercel.app/**` nas Redirect URLs.
 - [ ] **E-mail:** configurar **SMTP próprio** no Supabase.
 - [ ] **`D06` no Chrome:** nota fiscal manual e pela webcam, "Marcar como devolvida" e `/prazos` offline.
 - [ ] **`D07` no Chrome:** filtro de RIs, agendamento em RI e Unidade Fixa, cancelamento e `/agenda` offline.
