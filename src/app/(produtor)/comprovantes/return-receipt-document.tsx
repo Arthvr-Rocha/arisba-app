@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { BrandLogo } from "@/components/brand-logo";
+import { SignatureImage } from "@/components/signature";
 import { formatCpfCnpj } from "@/domain/cpf-cnpj";
 import { CONTAMINATED_NOTICE } from "@/domain/receiving-groups";
 import { FIXED_UNIT } from "@/lib/agenda/fixed-unit";
@@ -120,6 +121,26 @@ export function ReturnReceiptSheet({ receipt, today }: { receipt: LocalReturnRec
           </div>
         )}
       </dl>
+
+      {(receipt.delivered_signature || receipt.received_signature) && (
+        <div className="receipt-group grid grid-cols-2 gap-4">
+          {[
+            { path: receipt.delivered_signature, role: "Devolvido por", name: receipt.carrier_name || receipt.producer_name },
+            { path: receipt.received_signature, role: "Recebido por", name: receipt.issued_by_name },
+          ].map((signature) =>
+            signature.path ? (
+              <figure key={signature.role} className="flex flex-col">
+                <SignatureImage path={signature.path} label={`Assinatura — ${signature.role}: ${signature.name}`} />
+                <figcaption className="border-t border-neutral-900 pt-1 text-center text-sm">
+                  {signature.role}: {signature.name}
+                </figcaption>
+              </figure>
+            ) : (
+              <span key={signature.role} />
+            ),
+          )}
+        </div>
+      )}
 
       {showsContaminatedNotice(receipt) && (
         <p className="border-2 border-neutral-900 p-2 text-sm font-bold">Atenção: {CONTAMINATED_NOTICE}</p>

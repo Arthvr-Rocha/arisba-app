@@ -331,6 +331,8 @@ export type Database = {
           cancelled_at: string | null;
           cancelled_by: string | null;
           cancelled_by_name: string | null;
+          received_signature: string | null;
+          delivered_signature: string | null;
         };
         Insert: {
           id?: string;
@@ -359,6 +361,8 @@ export type Database = {
           cancelled_at?: string | null;
           cancelled_by?: string | null;
           cancelled_by_name?: string | null;
+          received_signature?: string | null;
+          delivered_signature?: string | null;
         };
         Update: {
           id?: string;
@@ -387,6 +391,8 @@ export type Database = {
           cancelled_at?: string | null;
           cancelled_by?: string | null;
           cancelled_by_name?: string | null;
+          received_signature?: string | null;
+          delivered_signature?: string | null;
         };
         Relationships: [
           {
@@ -461,6 +467,8 @@ export type Database = {
         Args: {
           p_appointment_id: string;
           p_items: Json;
+          p_received_signature: string;
+          p_delivered_signature: string;
           p_carrier_name?: string | null;
           p_carrier_document?: string | null;
           p_notes?: string | null;

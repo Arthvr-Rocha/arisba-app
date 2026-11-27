@@ -22,6 +22,8 @@ export type AdminReceipt = Pick<
   | "notes"
   | "cancelled_at"
   | "cancelled_by_name"
+  | "received_signature"
+  | "delivered_signature"
 > & { items: ReceivedLine[] };
 
 /** Recorte do RI vinculado ao agendamento. */

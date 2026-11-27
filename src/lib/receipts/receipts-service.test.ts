@@ -303,6 +303,8 @@ function issuedReceipt(overrides: Partial<LocalReturnReceipt> = {}): LocalReturn
     cancelled_at: null,
     cancelled_by: null,
     cancelled_by_name: null,
+    received_signature: "M10 10 L80 60 L150 20",
+    delivered_signature: "M30 150 L120 100 L210 160",
     ...overrides,
   };
 }

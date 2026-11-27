@@ -88,6 +88,7 @@ describe("migrations: arquivos", () => {
       "202611270003_profile_cpf_cnpj.sql",
       "202611270004_return_receipts.sql",
       "202611270005_receipt_items_kg.sql",
+      "202611270006_receipt_signatures.sql",
     ]);
   });
 
@@ -352,7 +353,7 @@ describe("migrations: funções SECURITY DEFINER", () => {
   });
 
   it("encontra as 6 funções SECURITY DEFINER (lista fechada, com e sem parâmetros)", () => {
-    expect(securityDefinerFunctions.map((f) => f.name).sort()).toEqual([
+    expect([...new Set(securityDefinerFunctions.map((f) => f.name))].sort()).toEqual([
       "check_in_appointment",
       "handle_new_user",
       "is_arisba_admin",
@@ -507,6 +508,44 @@ describe("migrations: Comprovante de Devolução (tickets 03 e 04)", () => {
     for (const value of [FIXED_UNIT.name, FIXED_UNIT.municipality ?? "", FIXED_UNIT.address ?? ""]) {
       expect(definition).toContain(`'${value.toLowerCase()}'`);
     }
+  });
+});
+
+describe("migrations: assinaturas no Comprovante (ticket 08)", () => {
+  const SIGNATURE_RE =
+    "^m[0-9]{1,3} [0-9]{1,3}( l[0-9]{1,3} [0-9]{1,3})*( m[0-9]{1,3} [0-9]{1,3}( l[0-9]{1,3} [0-9]{1,3})*)*$";
+
+  it("colunas de assinatura com formato de traço SVG e tamanho máximo", () => {
+    expect(sql).toContain("alter table public.return_receipts add column received_signature text, add column delivered_signature text");
+    for (const column of ["received_signature", "delivered_signature"]) {
+      expect(sql).toContain(
+        `check (${column} is null or (char_length(${column}) <= 20000 and ${column} ~ '${SIGNATURE_RE}'))`,
+      );
+    }
+  });
+
+  it("RPC de Check-in na versão final exige as duas assinaturas e grava na mesma transação", () => {
+    expect(sql).toContain("drop function if exists public.check_in_appointment(uuid, jsonb, text, text, text);");
+    const definition = functionDefinition("check_in_appointment");
+    expect(definition).toContain("security definer");
+    expect(definition).toMatch(/if v_staff_id is null or not public\.is_arisba_staff\(\) then raise exception '[^']+' using errcode = '42501'/);
+    expect(definition).toContain("if not public.is_valid_signature(p_received_signature) then");
+    expect(definition).toContain("if not public.is_valid_signature(p_delivered_signature) then");
+    expect(definition).toMatch(/insert into public\.return_receipts \([^)]*received_signature, delivered_signature/);
+    expect(sql).toMatch(
+      /grant execute on function public\.check_in_appointment\(uuid, jsonb, text, text, text, text, text\) to authenticated, service_role;/,
+    );
+    expect(sql).toMatch(
+      /revoke execute on function public\.check_in_appointment\(uuid, jsonb, text, text, text, text, text\) from public, anon;/,
+    );
+  });
+
+  it("validação da assinatura é interna (sem EXECUTE para a API) e usa o mesmo formato", () => {
+    const definition = functionDefinition("is_valid_signature");
+    expect(definition).not.toContain("security definer");
+    expect(definition).toContain(`p_path ~ '${SIGNATURE_RE}'`);
+    expect(definition).toContain("char_length(p_path) <= 20000");
+    expect(sql).toContain("revoke execute on function public.is_valid_signature(text) from public, anon, authenticated;");
   });
 });
 

@@ -98,7 +98,14 @@ describe("painéis do /admin (SSR)", () => {
 
   it("Check-in no formato do Talão: 3 grupos, volumes por botão, previsão e CPF/CNPJ para conferir", () => {
     const html = renderToStaticMarkup(
-      <CheckInDialog service={service} appointment={adminAppointment()} online onDone={() => undefined} onClose={() => undefined} />,
+      <CheckInDialog
+        service={service}
+        staffName="Encarregado Teste"
+        appointment={adminAppointment()}
+        online
+        onDone={() => undefined}
+        onClose={() => undefined}
+      />,
     );
     expect(html).toContain("Laváveis não contaminadas");
     expect(html).toContain("Laváveis contaminadas");
@@ -120,6 +127,12 @@ describe("painéis do /admin (SSR)", () => {
     expect(html).toMatch(/Previsão do Produtor: laváveis <strong>10<\/strong>/);
     expect(html).toContain("Quem entregou não é o Produtor? (Portador)");
     expect(html).not.toMatch(/<details[^>]*open/);
+    // Assinaturas como no Talão: quem entregou (Produtor, sem Portador) e quem recebeu (logado).
+    expect(html).toContain("Assinaturas (como no Talão)");
+    expect(html).toContain("Devolvido por — José da Silva");
+    expect(html).toContain("Recebido por — Encarregado Teste");
+    expect(html.match(/<canvas/g)).toHaveLength(2);
+    expect(html.match(/>Limpar</g)).toHaveLength(2);
     // Sem linhas, não dá para confirmar.
     expect(html).toMatch(/<button type="submit" disabled=""[^>]*>Confirmar Check-in e emitir Comprovante/);
   });
@@ -186,6 +199,9 @@ describe("painéis do /admin (SSR)", () => {
     expect(html).toContain("Recebido por Encarregado Teste em 10/12/2026 10:45");
     expect(html).toContain("Devolvido por Portador Teste (12.345.678-9)");
     expect(html).toContain("PEAD 1 L — 63 un · Plástico flexível — 2 kg");
+    expect(html).toContain('aria-label="Assinatura de quem entregou: Portador Teste"');
+    expect(html).toContain('aria-label="Assinatura de quem recebeu: Encarregado Teste"');
+    expect(html).toContain('d="M30 150 L120 100 L210 160 L300 110"');
     expect(html).toContain("Comprovante ARISBA-2026-000001 cancelado por Gerente Teste em 10/12/2026 11:00.");
     expect(html).not.toContain("ARISBA-2026-000001</strong> · válido");
   });

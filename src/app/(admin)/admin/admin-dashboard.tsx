@@ -19,7 +19,7 @@ const TABS: { key: Tab; label: string }[] = [
  * Painel operacional da ARISBA. Só online: os dados (inclusive de produtores)
  * ficam apenas em memória, nunca no IndexedDB nem no cache do Service Worker.
  */
-export function AdminDashboard({ role }: { role: StaffRole }) {
+export function AdminDashboard({ role, staffName }: { role: StaffRole; staffName: string }) {
   const online = useOnlineStatus();
   const { state, service, refresh, applyAppointment } = useAdmin(role);
   const [tab, setTab] = useState<Tab>("appointments");
@@ -96,6 +96,7 @@ export function AdminDashboard({ role }: { role: StaffRole }) {
           {/* Os dois painéis ficam montados (só um visível): filtros e visão escolhidos não se perdem ao trocar de aba. */}
           <div role="tabpanel" id="painel-appointments" aria-labelledby="aba-appointments" hidden={tab !== "appointments"}>
             <AppointmentsPanel
+              staffName={staffName}
               service={service}
               events={state.events}
               appointments={state.appointments}

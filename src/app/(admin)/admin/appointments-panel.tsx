@@ -4,10 +4,12 @@ import { useMemo, useState } from "react";
 import { useConfirmDialog } from "@/components/confirm-dialog";
 import { phoneHref } from "@/lib/agenda/fixed-unit";
 import type { AdminService } from "@/lib/admin/admin-service";
+import { SignatureImage } from "@/components/signature";
 import {
   currentReceipt,
   lastCancelledReceipt,
   type AdminAppointment,
+  type AdminReceipt,
   type AdminEvent,
   type AppointmentStatus,
 } from "@/lib/admin/admin-types";
@@ -41,6 +43,8 @@ interface AppointmentsPanelProps {
   today: string;
   online: boolean;
   onAppointmentChanged: (appointment: AdminAppointment) => void;
+  /** Nome de quem está logado: assina "Recebido por" no Check-in. */
+  staffName?: string;
 }
 
 const STATUS_OPTIONS: (AppointmentStatus | "all")[] = ["all", "scheduled", "checked_in", "cancelled"];
@@ -62,6 +66,27 @@ function downloadSpreadsheet(content: Uint8Array<ArrayBuffer>, filename: string)
   }
 }
 
+/** Assinaturas do Comprovante (Comprovantes antigos, de antes das assinaturas, não têm). */
+function ReceiptSignatures({ receipt, deliveredBy }: { receipt: AdminReceipt; deliveredBy: string }) {
+  if (!receipt.delivered_signature && !receipt.received_signature) return null;
+  return (
+    <div className="grid max-w-md grid-cols-2 gap-2">
+      {receipt.delivered_signature && (
+        <figure className="rounded border border-neutral-300 bg-white p-1">
+          <SignatureImage path={receipt.delivered_signature} label={`Assinatura de quem entregou: ${deliveredBy}`} />
+          <figcaption className="text-xs text-neutral-800">Devolvido por {deliveredBy}</figcaption>
+        </figure>
+      )}
+      {receipt.received_signature && (
+        <figure className="rounded border border-neutral-300 bg-white p-1">
+          <SignatureImage path={receipt.received_signature} label={`Assinatura de quem recebeu: ${receipt.issued_by_name}`} />
+          <figcaption className="text-xs text-neutral-800">Recebido por {receipt.issued_by_name}</figcaption>
+        </figure>
+      )}
+    </div>
+  );
+}
+
 /** Comprovante do Agendamento: número, quem recebeu, linhas e Portador; ou o último cancelado. */
 function ReceiptSummary({ appointment }: { appointment: AdminAppointment }) {
   const receipt = currentReceipt(appointment);
@@ -81,6 +106,7 @@ function ReceiptSummary({ appointment }: { appointment: AdminAppointment }) {
         </p>
         <p className="text-sm text-neutral-900">{sortLines(receipt.items).map(describeLine).join(" · ")}</p>
         {receipt.notes && <p className="text-sm text-neutral-900">Obs. do Check-in: {receipt.notes}</p>}
+        <ReceiptSignatures receipt={receipt} deliveredBy={receipt.carrier_name || appointment.producer?.name || "Produtor"} />
       </div>
     );
   }
@@ -107,7 +133,15 @@ function SummaryCard({ label, value, hint }: { label: string; value: number; hin
 }
 
 /** Agendamentos: filtros combináveis, totais para dimensionar caminhão/equipe, check-in e planilha. */
-export function AppointmentsPanel({ service, events, appointments, today, online, onAppointmentChanged }: AppointmentsPanelProps) {
+export function AppointmentsPanel({
+  service,
+  events,
+  appointments,
+  today,
+  online,
+  onAppointmentChanged,
+  staffName = "Equipe ARISBA",
+}: AppointmentsPanelProps) {
   const canCancel = service.permissions.cancelAppointments;
   const [filters, setFilters] = useState<AppointmentFilters>(EMPTY_FILTERS);
   const [checkingIn, setCheckingIn] = useState<AdminAppointment | null>(null);
@@ -383,6 +417,7 @@ export function AppointmentsPanel({ service, events, appointments, today, online
       {checkingIn && (
         <CheckInDialog
           service={service}
+          staffName={staffName}
           appointment={checkingIn}
           online={online}
           onDone={({ appointment: updated, receiptNumber }) => {

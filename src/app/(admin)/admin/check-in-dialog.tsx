@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
+import { SignaturePad } from "@/components/signature";
 import { formatCpfCnpj } from "@/domain/cpf-cnpj";
 import {
   CONTAMINATED_NOTICE,
@@ -38,6 +39,8 @@ const choiceOff = "border-neutral-700 bg-white text-neutral-950 hover:bg-neutral
 
 interface CheckInDialogProps {
   service: AdminService;
+  /** Quem está logado: assina "Recebido por". */
+  staffName: string;
   appointment: AdminAppointment;
   online: boolean;
   onDone: (done: CheckInDone) => void;
@@ -221,11 +224,13 @@ export function GroupAdder({
  * informa o Portador quando não é o Produtor e confirma. O servidor emite o
  * Comprovante de Devolução. A previsão do Produtor fica só como referência.
  */
-export function CheckInDialog({ service, appointment, online, onDone, onClose }: CheckInDialogProps) {
+export function CheckInDialog({ service, staffName, appointment, online, onDone, onClose }: CheckInDialogProps) {
   const [lines, setLines] = useState<ReceivedLine[]>([]);
   const [carrierName, setCarrierName] = useState("");
   const [carrierDocument, setCarrierDocument] = useState("");
   const [notes, setNotes] = useState("");
+  const [receivedSignature, setReceivedSignature] = useState("");
+  const [deliveredSignature, setDeliveredSignature] = useState("");
   const [errors, setErrors] = useState<Partial<Record<CheckInField, string>>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -239,7 +244,14 @@ export function CheckInDialog({ service, appointment, online, onDone, onClose }:
     if (saving) return;
     setSaving(true);
     setMessage(null);
-    const result = await service.checkIn(appointment, { lines, carrierName, carrierDocument, notes });
+    const result = await service.checkIn(appointment, {
+      lines,
+      carrierName,
+      carrierDocument,
+      notes,
+      receivedSignature,
+      deliveredSignature,
+    });
     setSaving(false);
     if (result.ok) {
       onDone(result.data);
@@ -361,7 +373,29 @@ export function CheckInDialog({ service, appointment, online, onDone, onClose }:
           <FieldError id={`${baseId}-notes-erro`} message={errors.notes} />
         </label>
 
-        {message && !Object.values(errors).includes(message) && <Notice tone="error">{message}</Notice>}
+        <fieldset className="flex flex-col gap-4 rounded-lg border-2 border-neutral-300 p-3">
+          <legend className="px-1 text-base font-bold text-neutral-950">Assinaturas (como no Talão)</legend>
+          <SignaturePad
+            label={`Devolvido por — ${carrierName.trim() || producer?.name || "Produtor"}`}
+            onChange={(path) => {
+              setDeliveredSignature(path);
+              setErrors((current) => ({ ...current, deliveredSignature: undefined }));
+            }}
+            error={errors.deliveredSignature}
+          />
+          <SignaturePad
+            label={`Recebido por — ${staffName}`}
+            onChange={(path) => {
+              setReceivedSignature(path);
+              setErrors((current) => ({ ...current, receivedSignature: undefined }));
+            }}
+            error={errors.receivedSignature}
+          />
+        </fieldset>
+
+        {message && !Object.values(errors).includes(message) && !errors.receivedSignature && !errors.deliveredSignature && (
+          <Notice tone="error">{message}</Notice>
+        )}
         {!online && <Notice tone="info">Sem internet: o Check-in precisa de conexão para emitir o Comprovante.</Notice>}
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

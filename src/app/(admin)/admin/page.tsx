@@ -26,7 +26,7 @@ export default async function AdminPage() {
         </div>
         <SignOutButton />
       </header>
-      <AdminDashboard role={role} />
+      <AdminDashboard role={role} staffName={profile?.name.trim() || "Equipe ARISBA"} />
     </main>
   );
 }

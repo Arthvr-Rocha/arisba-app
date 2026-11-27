@@ -1,6 +1,7 @@
 import { todayInBahia } from "@/domain/deadlines";
 import { staffPermissions, type StaffPermissions } from "@/domain/roles";
 import { receivedLinesSchema, type ReceivedLine } from "@/domain/receiving-groups";
+import { SIGNATURE_MESSAGES, signatureProblem } from "@/domain/signature";
 import { createReceivingEventSchema } from "@/domain/schemas";
 import type { StaffRole } from "@/domain/types";
 import { formatTime } from "@/lib/agenda/agenda-view";
@@ -35,7 +36,7 @@ export const ADMIN_MESSAGES = {
 } as const;
 
 export type EventFormField = keyof EventFormValues;
-export type CheckInField = "lines" | "carrier" | "notes";
+export type CheckInField = "lines" | "carrier" | "notes" | "receivedSignature" | "deliveredSignature";
 
 export type AdminResult<T, F extends string = never> =
   | { ok: true; data: T }
@@ -48,6 +49,10 @@ export interface CheckInInput {
   carrierName: string;
   carrierDocument: string;
   notes: string;
+  /** Assinatura de quem recebeu (funcionário da ARISBA), traço SVG do quadro. */
+  receivedSignature: string;
+  /** Assinatura de quem entregou (Produtor ou Portador). */
+  deliveredSignature: string;
 }
 
 export interface CheckInDone {
@@ -233,11 +238,22 @@ export class AdminService {
     const notes = input.notes.trim();
     if (notes.length > 500) return fail<CheckInField>(ADMIN_MESSAGES.notesTooLong, { notes: ADMIN_MESSAGES.notesTooLong });
 
+    const signatureErrors: Partial<Record<CheckInField, string>> = {};
+    const receivedProblem = signatureProblem(input.receivedSignature);
+    if (receivedProblem) signatureErrors.receivedSignature = SIGNATURE_MESSAGES[receivedProblem];
+    const deliveredProblem = signatureProblem(input.deliveredSignature);
+    if (deliveredProblem) signatureErrors.deliveredSignature = SIGNATURE_MESSAGES[deliveredProblem];
+    if (receivedProblem || deliveredProblem) {
+      return fail<CheckInField>("Faltam as assinaturas de quem entregou e de quem recebeu.", signatureErrors);
+    }
+
     const result = await this.repository.checkIn(appointment.id, {
       lines: lines.data as ReceivedLine[],
       carrierName: carrierName === "" ? null : carrierName,
       carrierDocument: carrierDocument === "" ? null : carrierDocument,
       notes: notes === "" ? null : notes,
+      receivedSignature: input.receivedSignature.trim(),
+      deliveredSignature: input.deliveredSignature.trim(),
     });
     if (!result.ok) {
       return fail(result.kind === "retryable" ? ADMIN_MESSAGES.checkInNoConnection : remoteMessage(result.kind));

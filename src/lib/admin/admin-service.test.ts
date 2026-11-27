@@ -153,8 +153,19 @@ const LINES: CheckInInput["lines"] = [
   { group: "nao_lavavel_contaminada", material: "plastico_flexivel", kg: 2 },
 ];
 
+const RECEIVED_SIGNATURE = "M10 10 L80 60 L150 20 M200 40 L260 90";
+const DELIVERED_SIGNATURE = "M30 150 L120 100 L210 160 L300 110";
+
 function checkInInput(overrides: Partial<CheckInInput> = {}): CheckInInput {
-  return { lines: LINES, carrierName: "", carrierDocument: "", notes: "", ...overrides };
+  return {
+    lines: LINES,
+    carrierName: "",
+    carrierDocument: "",
+    notes: "",
+    receivedSignature: RECEIVED_SIGNATURE,
+    deliveredSignature: DELIVERED_SIGNATURE,
+    ...overrides,
+  };
 }
 
 function setup(role: StaffRole = "arisba_admin") {
@@ -285,11 +296,34 @@ describe("AdminService — agendamentos", () => {
     expect(result.data.receiptNumber).toBe("ARISBA-2026-000001");
     expect(result.data.appointment.status).toBe("checked_in");
     expect(result.data.appointment.receipts.map((r) => r.receipt_number)).toEqual(["ARISBA-2026-000001"]);
-    expect(remote.checkIns).toEqual([{ lines: LINES, carrierName: null, carrierDocument: null, notes: "2 a mais que o previsto" }]);
+    expect(remote.checkIns).toEqual([
+      {
+        lines: LINES,
+        carrierName: null,
+        carrierDocument: null,
+        notes: "2 a mais que o previsto",
+        receivedSignature: RECEIVED_SIGNATURE,
+        deliveredSignature: DELIVERED_SIGNATURE,
+      },
+    ]);
     // Nenhum UPDATE direto: previsão (vol_*) e notas do Produtor intactas.
     expect(remote.appointmentPatches).toEqual([]);
     const stored = remote.appointments.get(appointment.id);
     expect([stored?.vol_lavaveis, stored?.vol_nao_lavaveis, stored?.vol_tampas_secundarias, stored?.notes]).toEqual([10, 2, 1, null]);
+  });
+
+  it("exige as duas assinaturas (Recebido por e Devolvido por) antes de chamar o servidor", async () => {
+    const { remote, service, appointment } = withAppointment();
+    const noReceived = await service.checkIn(appointment, checkInInput({ receivedSignature: "" }));
+    expect(noReceived).toMatchObject({ ok: false, fieldErrors: { receivedSignature: "Assine no quadro." } });
+    const tinyDelivered = await service.checkIn(appointment, checkInInput({ deliveredSignature: "M30 40 L30 40" }));
+    expect(tinyDelivered).toMatchObject({
+      ok: false,
+      fieldErrors: { deliveredSignature: "Assinatura muito pequena. Assine usando mais espaço do quadro." },
+    });
+    const both = await service.checkIn(appointment, checkInInput({ receivedSignature: "", deliveredSignature: "" }));
+    expect(both.ok === false && Object.keys(both.fieldErrors).sort()).toEqual(["deliveredSignature", "receivedSignature"]);
+    expect(remote.checkIns).toEqual([]);
   });
 
   it("Portador: nome e documento vão aparados; documento sem nome é recusado", async () => {

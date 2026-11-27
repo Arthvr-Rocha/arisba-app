@@ -33,6 +33,8 @@ export function returnReceiptFixture(overrides: Partial<LocalReturnReceipt> = {}
     cancelled_at: null,
     cancelled_by: null,
     cancelled_by_name: null,
+    received_signature: "M10 10 L80 60 L150 20 M200 40 L260 90",
+    delivered_signature: "M30 150 L120 100 L210 160 L300 110",
     ...overrides,
   };
 }

@@ -66,6 +66,17 @@ describe("Comprovante de Devolução na Carteira (SSR)", () => {
     expect(html).toContain("Tudo certo");
     expect(html).toContain("até 10/12/2027");
     expect(html).not.toContain("CANCELADO");
+    // Assinaturas como no Talão, embaixo de cada nome.
+    expect(html).toContain('aria-label="Assinatura — Devolvido por: Portador Teste"');
+    expect(html).toContain('aria-label="Assinatura — Recebido por: Encarregado Teste"');
+    expect(html).toContain('d="M10 10 L80 60 L150 20 M200 40 L260 90"');
+  });
+
+  it("Comprovante antigo, sem assinaturas, não mostra quadro vazio", () => {
+    const html = renderToStaticMarkup(
+      <ReturnReceiptSheet receipt={returnReceiptFixture({ received_signature: null, delivered_signature: null })} today="2026-12-15" />,
+    );
+    expect(html).not.toContain("Assinatura —");
   });
 
   it("folha de impressão de cancelado traz CANCELADO em destaque", () => {
