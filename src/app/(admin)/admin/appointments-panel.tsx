@@ -306,7 +306,19 @@ export function AppointmentsPanel({
             />
           </label>
         </div>
-        <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-5">
+        <label className={`${labelClass} sm:col-span-2 lg:col-span-2`}>
+          Nº do Comprovante
+          <input
+            type="search"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="ex.: 1542 ou ARISBA-2026-001542"
+            value={filters.receipt}
+            onChange={(change) => update({ receipt: change.target.value })}
+            className={selectClass}
+          />
+        </label>
+        <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-3">
           <button type="button" onClick={() => update({ from: today, to: today })} className={secondaryButton}>
             Só hoje
           </button>

@@ -146,6 +146,8 @@ export interface AppointmentFilters {
   /** `scheduled_date` de / até (inclusive), `YYYY-MM-DD` ou `null`. */
   from: string | null;
   to: string | null;
+  /** Número do Comprovante (inteiro ou só o final, ex.: "1542"); vazio = todos. */
+  receipt: string;
 }
 
 export const EMPTY_FILTERS: AppointmentFilters = {
@@ -154,6 +156,7 @@ export const EMPTY_FILTERS: AppointmentFilters = {
   status: "all",
   from: null,
   to: null,
+  receipt: "",
 };
 
 /** Valor do `<select>` de destino ↔ filtro. */
@@ -173,7 +176,8 @@ export function hasActiveFilters(filters: AppointmentFilters): boolean {
     filters.municipality !== null ||
     filters.status !== "all" ||
     filters.from !== null ||
-    filters.to !== null
+    filters.to !== null ||
+    filters.receipt.trim() !== ""
   );
 }
 
@@ -208,8 +212,26 @@ export function filterAppointments(
       matchesMunicipality(appointment, filters.municipality) &&
       (filters.status === "all" || appointment.status === filters.status) &&
       (filters.from === null || appointment.scheduled_date >= filters.from) &&
-      (filters.to === null || appointment.scheduled_date <= filters.to),
+      (filters.to === null || appointment.scheduled_date <= filters.to) &&
+      matchesReceiptNumber(appointment, filters.receipt),
   );
+}
+
+/**
+ * Busca pelo Número do Comprovante (válido ou cancelado). Só números curtos
+ * ("1542", "001542") comparam com a sequência; o resto procura no número todo
+ * ("ARISBA-2026-001542", "2026001542"), sem ligar para traços e espaços.
+ */
+export function matchesReceiptNumber(appointment: Pick<AdminAppointment, "receipts">, query: string): boolean {
+  const q = query.toUpperCase().replace(/[^0-9A-Z]/g, "");
+  if (q === "") return true;
+  return appointment.receipts.some((receipt) => {
+    if (/^\d{1,7}$/.test(q)) {
+      const sequence = receipt.receipt_number.split("-").pop() ?? "";
+      return Number(sequence) === Number(q);
+    }
+    return receipt.receipt_number.toUpperCase().replace(/[^0-9A-Z]/g, "").includes(q);
+  });
 }
 
 /** Ordem de trabalho: data agendada, depois agendados antes de entregues/cancelados, depois produtor. */

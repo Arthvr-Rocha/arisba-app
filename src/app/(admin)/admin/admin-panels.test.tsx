@@ -41,6 +41,8 @@ describe("painéis do /admin (SSR)", () => {
       />,
     );
     expect(html).toContain("Exportar planilha (Excel)");
+    expect(html).toContain("Nº do Comprovante");
+    expect(html).toContain('placeholder="ex.: 1542 ou ARISBA-2026-001542"');
     expect(html).toContain("Unidade Fixa (Ilhéus-BA)");
     expect(html).toContain("Realizar check-in");
     expect(html).toContain("Desfazer check-in");

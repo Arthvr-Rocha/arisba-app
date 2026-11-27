@@ -4,10 +4,17 @@
 
 **Blocked by:** 01 (Papel Operador ARISBA), 04 (Desfazer Check-in cancela o Comprovante)
 
-**Status:** ready-for-agent
+**Status:** done (27/11/2026)
 
-- [ ] Colunas novas na planilha (`src/lib/admin/appointments-export.ts`), mantendo a ordem das colunas atuais; números como número e datas como data.
-- [ ] Exportação só para o Gestor (interface e dados).
-- [ ] Busca por Número do Comprovante na lista de Agendamentos.
-- [ ] Testes: planilha (colunas, cancelado), serviço do admin (busca, Operador sem exportar).
-- [ ] typecheck, lint e test passando.
+- [x] Colunas novas na planilha (`src/lib/admin/appointments-export.ts`), mantendo a ordem das colunas atuais; números como número e datas como data.
+- [x] Exportação só para o Gestor (interface e dados).
+- [x] Busca por Número do Comprovante na lista de Agendamentos.
+- [x] Testes: planilha (colunas, cancelado), serviço do admin (busca, Operador sem exportar).
+- [x] typecheck, lint e test passando.
+
+## Comments
+
+**27/11/2026 — Implementado.**
+- Planilha: as 15 colunas antigas na mesma ordem (as 4 da previsão agora dizem "Previsto: …") + CPF/CNPJ, Nº do Comprovante, Situação (Válido/Cancelado), recebido por grupo em unidades e kg, Recebido por, Devolvido por (Portador), Documento do Portador e Observações do Check-in. Cancelado não soma o recebido.
+- Busca "Nº do Comprovante" nos filtros do `/admin`: aceita o número inteiro ("ARISBA-2026-001542") ou só o final ("1542"), inclusive Comprovante cancelado.
+- Exportação continua só para o Gestor (trava de interface, decisão de 27/11/2026). Sem migration.

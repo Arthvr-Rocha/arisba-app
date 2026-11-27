@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { BAHIA_MUNICIPALITIES } from "@/domain/bahia-municipalities";
-import { EVENT_ITABUNA, EVENT_UNA, adminAppointment, adminEvent, fixedUnitAppointment } from "./admin-fixtures.test-helpers";
+import {
+  EVENT_ITABUNA,
+  EVENT_UNA,
+  adminAppointment,
+  adminEvent,
+  adminReceipt,
+  fixedUnitAppointment,
+} from "./admin-fixtures.test-helpers";
 import {
   EMPTY_FILTERS,
   destinationFilterValue,
@@ -66,6 +73,43 @@ const fixedFromIlheus = fixedUnitAppointment({
 const all = [itabunaScheduled, itabunaCheckedIn, itabunaCancelled, unaScheduled, fixedFromUna, fixedFromIlheus];
 
 const ids = (list: readonly { id: string }[]) => list.map((item) => item.id).sort();
+
+describe("busca pelo Número do Comprovante", () => {
+  const comValido = adminAppointment({
+    id: "c-valido",
+    status: "checked_in",
+    receipts: [adminReceipt({ receipt_number: "ARISBA-2026-001542" })],
+  });
+  const comCancelado = adminAppointment({
+    id: "c-cancelado",
+    receipts: [adminReceipt({ receipt_number: "ARISBA-2026-000007", status: "cancelled", cancelled_at: "2026-12-10T14:00:00Z" })],
+  });
+  const semComprovante = adminAppointment({ id: "sem" });
+  const all = [comValido, comCancelado, semComprovante];
+  const search = (receipt: string) => filterAppointments(all, { ...EMPTY_FILTERS, receipt }).map((a) => a.id);
+
+  it("acha pelo número inteiro ou só pelo final, com ou sem zeros e traços", () => {
+    expect(search("ARISBA-2026-001542")).toEqual(["c-valido"]);
+    expect(search("arisba 2026 001542")).toEqual(["c-valido"]);
+    expect(search("1542")).toEqual(["c-valido"]);
+    expect(search("001542")).toEqual(["c-valido"]);
+  });
+
+  it("acha também Comprovante cancelado (histórico)", () => {
+    expect(search("7")).toEqual(["c-cancelado"]);
+  });
+
+  it("busca vazia não filtra; número que não existe não acha nada", () => {
+    expect(search("")).toEqual(["c-valido", "c-cancelado", "sem"]);
+    expect(search("  ")).toEqual(["c-valido", "c-cancelado", "sem"]);
+    expect(search("999999")).toEqual([]);
+  });
+
+  it("conta como filtro ativo", () => {
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, receipt: "1542" })).toBe(true);
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, receipt: " " })).toBe(false);
+  });
+});
 
 describe("filterAppointments", () => {
   const filters = (overrides: Partial<AppointmentFilters>): AppointmentFilters => ({ ...EMPTY_FILTERS, ...overrides });
