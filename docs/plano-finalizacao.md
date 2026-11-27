@@ -14,7 +14,7 @@ Documento para os agentes que orquestram e executam (Gemini como orquestrador; C
 | # | Decisão |
 |---|---|
 | D-1 | "Finalizar" = **Piloto real** antes de funções novas. |
-| D-2 | Piloto em **um RI real** num município próximo, 10–30 Produtores convidados, Check-in pela gerente da unidade (única Operadora ARISBA, sozinha) no `/admin` — por isso o Check-in precisa ser rápido num único aparelho. Data: o próximo RI que a ARISBA marcar (ainda desconhecida). |
+| D-2 | Piloto em **um RI real** num município próximo, 10–30 Produtores convidados, Check-in no `/admin` pelos Operadores ARISBA (gerente no notebook/celular, encarregado no tablet) — por isso o Check-in precisa ser rápido em qualquer um desses aparelhos. Data: o próximo RI que a ARISBA marcar (ainda desconhecida). |
 | D-3 | A ARISBA passa a **emitir o Comprovante de Devolução no Check-in**, que aparece sozinho na Carteira do Produtor (offline). |
 | D-4 | O Comprovante Anexado (upload do Produtor) **continua**, para entregas fora do app; os dois tipos na mesma Carteira, com selo distinto. |
 | D-5 | Cada Comprovante de Devolução tem **Código de Verificação** + QR que abre página pública `/verificar/<código>`: data, local, volumes por categoria, **iniciais e município** do Produtor. Sem telefone, sem nome completo, sem login. |
@@ -24,6 +24,10 @@ Documento para os agentes que orquestram e executam (Gemini como orquestrador; C
 | D-9 | Métricas do Piloto: Produtores cadastrados, NF-e cadastradas, Agendamentos × comparecimentos, tempo de Check-in por Produtor, satisfação (pergunta do operador). Maioria sai do CSV do `/admin`. |
 | D-10 | Design: adotar padrões do **Material Design 3 só como tokens** no Tailwind (sem biblioteca de componentes MD3, sem fonte web). Em duas etapas: pequena agora (Fase 1.5), resto depois do Piloto com base no uso real. Ressalvas em `docs/design-md3.md`. |
 | D-11 | Textos da interface (pedido da ARISBA, 26/11/2026): **não citar a ADAB** — usar "órgãos de fiscalização"; citar a lei por extenso ("Lei Federal nº 14.785, de 27 de dezembro de 2023"); em Meus Comprovantes: "guardar para apresentar, quando necessário, aos órgãos de fiscalização"; orientar "até devolver, armazenar em local coberto e ventilado". Código e docs internos podem seguir usando "ADAB". |
+| D-12 | O Check-in e o Comprovante de Devolução **espelham o Talão** (Grupos de Recebimento); o Agendamento segue com as 3 Categorias só como previsão. ADR `docs/adr/0001-checkin-por-grupos-do-talao.md`. |
+| D-13 | Dois papéis: **Gestor ARISBA** (`arisba_admin`, cria RIs e exporta CSV) e **Operador ARISBA** (`arisba_operator`, Agendamentos e Check-in). ADR `docs/adr/0002-papeis-gestor-e-operador.md`. |
+| D-14 | **CPF/CNPJ obrigatório para agendar** (não para criar conta), pedido no primeiro Agendamento e validado offline. Nunca aparece em `/verificar`. |
+| D-15 | Comprovante tem **Número do Comprovante** sequencial (ex.: ARISBA-2026-000123) + Código de Verificação; Observações; Portador ("Devolvido por") quando não é o Produtor; aviso dos órgãos fiscalizadores quando houver laváveis contaminadas. Primeiro Check-in vale (dois aparelhos); desfazer cancela, registra quem. Check-in exige internet no Piloto. |
 
 ## Fases
 
@@ -53,8 +57,11 @@ Escopo para um diff (detalhes e ressalvas em `docs/design-md3.md`):
 ### Fase 1.6 — Textos da ARISBA (código; um diff pequeno, antes do Piloto)
 Aplicar D-11. Pontos que hoje citam a ADAB na interface: `inicio/page.tsx` (card Comprovantes), `comprovantes/page.tsx` (sobretítulo), `comprovantes/receipt-card.tsx` ("Guardar até … — fiscalização ADAB"), `comprovantes/comprovantes-view.tsx` (confirmação de apagar), `guia/guide-content.tsx` (aplica-se a; guardar comprovante). Lei por extenso: sobretítulo de `prazos/page.tsx` e o Guia. "Local coberto e ventilado" já está no Guia. Testes que conferem esses textos acompanham.
 
-### Fase 2 — Comprovante de Devolução (código; antes do Piloto se couber)
-Escopo para `/to-spec`:
+### Fase 2 — Comprovante de Devolução (código; antes do Piloto)
+Decisões D-12 a D-15 (sessão de grilling de 27/11/2026, a partir do Talão). Spec: `.scratch/comprovante-devolucao/spec.md`. Escopo:
+- Papel `arisba_operator` e permissões por papel (D-13).
+- CPF/CNPJ do Produtor no primeiro Agendamento (D-14).
+- Check-in por Grupos de Recebimento, com Portador e Observações (D-12, D-15).
 - Migration: Comprovante de Devolução ligado ao Agendamento com Check-in (data, local, volumes por categoria, Código de Verificação único, não adivinhável). Emitido **pelo Check-in** (trigger ou RPC), nunca pelo Produtor. RLS: Produtor lê os próprios; leitura pública só via RPC de verificação que devolve os campos de D-5.
 - Desfazer Check-in **invalida** o Comprovante (verificação mostra "cancelado"), não apaga.
 - Carteira: os dois tipos com selo; Comprovante de Devolução com QR do Código de Verificação; cache offline como os Comprovantes Anexados atuais (IndexedDB, limpo no logout).
@@ -85,8 +92,8 @@ Retorno da gerente (26/11/2026, bilhete à mão): pedidos de texto viraram D-11.
 
 Ainda falta:
 1. Próximos RIs previstos: município, local, data e horário (define a data do Piloto).
-2. No RI, a gerente (única Operadora ARISBA, faz o Check-in sozinha) usa celular ou computador? Há internet no local?
-3. Modelo do comprovante em papel entregue hoje e que dados ele traz (base do Comprovante de Devolução).
+2. ~~Aparelho e internet no Check-in~~ — respondido: gerente no notebook/celular, encarregado no tablet; internet por Wi-Fi ou chip 4G.
+3. ~~Modelo do comprovante em papel~~ — respondido: o Talão (ver GLOSSARY.md e ADR 0001).
 4. O que o Produtor precisa levar além das embalagens (NF-e? documento?).
 5. Volume típico por RI, quantos Produtores aparecem e quantos chegam sem Agendamento.
 6. Revendas associadas dispostas a expor o cartaz com QR.

@@ -23,6 +23,7 @@ O produto resolve dois problemas práticos no campo:
   - **PROIBIDO** fazer scraping ou depender de consulta online à SEFAZ-BA (quebra com CAPTCHA e falha na zona rural).
   - O scanner lê QR Code ou código de barras da DANFE, extrai a chave de 44 dígitos (`chNFe`), valida o dígito verificador via **Módulo 11** 100% offline e pré-preenche ano/mês direto da chave, pedindo confirmação do dia.
   - Sempre oferecer **fallback manual rápido** (data de emissão + identificação do lote + foto opcional).
+- **Check-in:** registra os Grupos de Recebimento do Talão, não as categorias abaixo (`docs/adr/0001-checkin-por-grupos-do-talao.md`).
 - **Categorias de Embalagem no Agendamento:**
   - `lavaveis` (rígidas submetidas à tríplice lavagem ou lavagem sob pressão e inutilizadas/furadas no fundo)
   - `nao_lavaveis` (flexíveis, sacarias, embalagens contaminadas que não passam por lavagem)
@@ -39,7 +40,8 @@ Vocabulário do domínio em `GLOSSARY.md` (fonte única). Plano de finalização
 
 ### Perfis
 - `producer`: produtor rural. Gerencia apenas os próprios dados (perfil, NF-e, agendamentos, comprovantes).
-- `arisba_admin`: equipe da ARISBA. Gerencia o calendário de RIs, consulta agendamentos e realiza check-in.
+- `arisba_admin` (Gestor ARISBA): gerencia o calendário de RIs, exporta CSV e tudo do Operador.
+- `arisba_operator` (Operador ARISBA): consulta todos os agendamentos e realiza/desfaz check-in. Ver `docs/adr/0002-papeis-gestor-e-operador.md`.
 
 ### In-Scope (MVP)
 - **Onboarding mínimo:** nome, município, propriedade (opcional) e telefone (opcional).

@@ -25,8 +25,16 @@ Pessoa que comprou defensivo e precisa devolver as embalagens vazias.
 _Avoid_: Agricultor, cliente, usuário
 
 **Operador ARISBA**:
-Pessoa da ARISBA que gerencia RIs e faz o Check-in; hoje é uma só, a gerente da unidade.
-_Avoid_: Admin (fora do código), funcionário, gerente (como nome do papel)
+Pessoa da ARISBA que recebe embalagens: vê todos os Agendamentos (Unidade Fixa e RIs) e faz e desfaz Check-in. Hoje são dois: a gerente e o encarregado da unidade.
+_Avoid_: Admin (fora do código), funcionário, recebedor
+
+**Gestor ARISBA**:
+Operador ARISBA que também cria e edita RIs e exporta o CSV. Hoje é a gerente.
+_Avoid_: Admin (fora do código), gerente (como nome do papel)
+
+**Portador**:
+Pessoa que entrega as embalagens em nome do Produtor (ex.: funcionário da fazenda); no Talão, "Devolvido por".
+_Avoid_: Entregador, motorista
 
 ## Devolução
 
@@ -43,18 +51,25 @@ Ação de recebimento com data, horário e local definidos num município, mais 
 _Avoid_: Evento, mutirão, coleta
 
 **Agendamento**:
-Aviso do Produtor de que levará embalagens a um RI ou à Unidade Fixa numa data, com a previsão por categoria.
+Aviso do Produtor de que levará embalagens a um RI ou à Unidade Fixa numa data, com a previsão por Categoria de Embalagem.
 _Avoid_: Reserva, inscrição
 
+**Categoria de Embalagem**:
+Uma das 3 categorias simples da previsão do Agendamento: laváveis, não laváveis, tampas e secundárias. Só previsão, em unidades; não se compara categoria a categoria com o Check-in.
+
+**Grupo de Recebimento**:
+Um dos 3 grupos do Talão em que o Check-in registra o que chegou: laváveis não contaminadas (PEAD, COEX, metal, tampas, por volume, em unidades), laváveis contaminadas (PEAD, COEX, metal, em unidades) e não laváveis contaminadas (plástico flexível, papelão, tratamento de sementes, em kg).
+_Avoid_: Categoria (para o que foi recebido)
+
 **Check-in**:
-Registro, pelo Operador ARISBA, de que o Produtor entregou as embalagens, com os volumes reais por categoria.
+Registro, pelo Operador ARISBA, de que o Produtor entregou as embalagens, com os volumes reais por Grupo de Recebimento; emite o Comprovante de Devolução. Desfazer o Check-in cancela o Comprovante, sem apagá-lo.
 _Avoid_: Baixa, recebimento (como ação)
 
 **Tríplice Lavagem**:
 Lavagem obrigatória das embalagens rígidas laváveis (ou lavagem sob pressão), seguida da perfuração do fundo.
 
 **Comprovante de Devolução**:
-Documento emitido pela ARISBA no Check-in que prova a entrega (data, local, volumes por categoria); deve ficar acessível por no mínimo 1 ano para a ADAB.
+Documento emitido pela ARISBA no Check-in que prova a entrega (data, local, volumes por Grupo de Recebimento); versão digital do Talão, com duas vias: a do Produtor, na Carteira, e a da ARISBA, o próprio registro no /admin. Deve ficar acessível por no mínimo 1 ano para os órgãos de fiscalização.
 _Avoid_: Recibo, ticket
 
 **Comprovante Anexado**:
@@ -62,8 +77,16 @@ Foto ou PDF de uma prova de entrega feita fora do app (outra unidade, RI da ADAB
 _Avoid_: Comprovante (sem qualificador), upload
 
 **Código de Verificação**:
-Código único de um Comprovante de Devolução que permite à ADAB conferir sua autenticidade.
-_Avoid_: Protocolo, número do comprovante
+Código único e difícil de adivinhar de um Comprovante de Devolução, no QR, que permite aos órgãos de fiscalização conferir sua autenticidade.
+_Avoid_: Protocolo
+
+**Número do Comprovante**:
+Número sequencial legível de um Comprovante de Devolução (ex.: ARISBA-2026-000123), para citar em conversa. Não serve para verificar.
+_Avoid_: Protocolo, Código de Verificação
+
+**Talão**:
+Bloco de papel em duas vias (Produtor e ARISBA) usado hoje no recebimento; modelo do Comprovante de Devolução. No Piloto continua para quem não tem o app.
+_Avoid_: Recibo, nota de devolução
 
 **Carteira de Comprovantes**:
 Lugar do app onde o Produtor guarda seus Comprovantes de Devolução e Comprovantes Anexados, disponível sem internet.
