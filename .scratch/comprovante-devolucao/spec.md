@@ -17,10 +17,10 @@ A ARISBA tem duas pessoas recebendo embalagens (a gerente no notebook/celular e 
 O Check-in no `/admin` passa a registrar o que o Talão registra (Grupos de Recebimento, Portador, Observações) e **emite o Comprovante de Devolução** na hora:
 
 - **Via do Produtor:** aparece sozinha na Carteira de Comprovantes, abre sem internet e traz o Número do Comprovante e um QR com o Código de Verificação.
-- **Via da ARISBA:** o próprio registro, visível no `/admin` e no CSV.
+- **Via da ARISBA:** o próprio registro, visível no `/admin` e na planilha de Agendamentos.
 - **Página pública `/verificar/<código>`:** qualquer órgão de fiscalização lê o QR e confere se o comprovante é válido ou cancelado, vendo só iniciais e município do Produtor, data, local e volumes.
 
-A ARISBA ganha dois papéis: **Gestor ARISBA** (cria RIs, cancela Agendamentos, exporta CSV) e **Operador ARISBA** (Agendamentos e Check-in). O Produtor informa o **CPF/CNPJ** uma vez, no primeiro Agendamento.
+A ARISBA ganha dois papéis: **Gestor ARISBA** (cria RIs, cancela Agendamentos, exporta a planilha) e **Operador ARISBA** (Agendamentos e Check-in). O Produtor informa o **CPF/CNPJ** uma vez, no primeiro Agendamento.
 
 Quem chega sem o app continua recebendo o Talão de papel no Piloto (D-8).
 
@@ -66,13 +66,13 @@ Quem chega sem o app continua recebendo o Talão de papel no Piloto (D-8).
 33. Como Operador ARISBA, quero que desfazer registre quem desfez e quando, para ficar rastreável.
 34. Como Operador ARISBA, quero que o Check-in funcione no tablet, no celular e no notebook, com alvos de toque ≥ 48px.
 35. Como Operador ARISBA, quero uma mensagem clara quando estiver sem internet, dizendo que o Check-in precisa de conexão.
-36. Como Operador ARISBA, não quero ver os botões de criar/editar RI nem de exportar CSV, porque não são do meu papel.
+36. Como Operador ARISBA, não quero ver os botões de criar/editar RI nem de exportar a planilha, porque não são do meu papel.
 
 ### Gestor ARISBA (gerente)
 
 37. Como Gestor ARISBA, quero tudo o que o Operador faz, mais criar, editar, desativar e reativar RIs e cancelar Agendamentos.
-38. Como Gestor ARISBA, quero exportar o CSV com previsão e recebido lado a lado, Número do Comprovante, situação (válido/cancelado), quem recebeu e Portador.
-39. Como Gestor ARISBA, quero que só eu exporte o CSV, porque ele traz telefone e CPF/CNPJ de todos os Produtores.
+38. Como Gestor ARISBA, quero exportar a planilha (.xlsx) com previsão e recebido lado a lado, Número do Comprovante, situação (válido/cancelado), quem recebeu e Portador.
+39. Como Gestor ARISBA, quero que só eu exporte a planilha, porque ela traz telefone e CPF/CNPJ de todos os Produtores.
 40. Como Gestor ARISBA, quero encontrar um Agendamento pelo Número do Comprovante, para responder quem ligar perguntando.
 
 ### Órgão de fiscalização
@@ -129,7 +129,7 @@ Quem chega sem o app continua recebendo o Talão de papel no Piloto (D-8).
 ### `/admin`
 - Check-in em diálogo: previsão do Produtor visível; botões por grupo para adicionar linha (material, volume, quantidade/peso); Portador recolhido por padrão; Observações.
 - Lista de Agendamentos mostra o Número do Comprovante e permite buscar por ele.
-- CSV (só Gestor): colunas de previsão e de recebido por Grupo de Recebimento, Número do Comprovante, situação, quem recebeu, Portador. Mantém UTF-8 com BOM.
+- Planilha .xlsx (só Gestor): colunas de previsão e de recebido por Grupo de Recebimento, Número do Comprovante, situação, quem recebeu, Portador. Gerada por `src/lib/admin/xlsx.ts` (sem dependências; troca do CSV em 27/11/2026).
 
 ## Testing Decisions
 

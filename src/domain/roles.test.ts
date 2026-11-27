@@ -15,12 +15,12 @@ describe("isArisbaStaff", () => {
 });
 
 describe("staffPermissions", () => {
-  it("Gestor ARISBA: RIs, CSV e cancelamento", () => {
-    expect(staffPermissions("arisba_admin")).toEqual({ manageEvents: true, exportCsv: true, cancelAppointments: true });
+  it("Gestor ARISBA: RIs, planilha e cancelamento", () => {
+    expect(staffPermissions("arisba_admin")).toEqual({ manageEvents: true, exportSpreadsheet: true, cancelAppointments: true });
   });
 
-  it("Operador ARISBA: sem RIs, CSV nem cancelamento", () => {
-    expect(staffPermissions("arisba_operator")).toEqual({ manageEvents: false, exportCsv: false, cancelAppointments: false });
+  it("Operador ARISBA: sem RIs, planilha nem cancelamento", () => {
+    expect(staffPermissions("arisba_operator")).toEqual({ manageEvents: false, exportSpreadsheet: false, cancelAppointments: false });
   });
 
   it("rótulos seguem o glossário", () => {

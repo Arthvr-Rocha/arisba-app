@@ -29,7 +29,7 @@ Pessoa da ARISBA que recebe embalagens: vê todos os Agendamentos (Unidade Fixa 
 _Avoid_: Admin (fora do código), funcionário, recebedor
 
 **Gestor ARISBA**:
-Operador ARISBA que também cria e edita RIs, cancela Agendamentos e exporta o CSV. Hoje é a gerente.
+Operador ARISBA que também cria e edita RIs, cancela Agendamentos e exporta a planilha de Agendamentos. Hoje é a gerente.
 _Avoid_: Admin (fora do código), gerente (como nome do papel)
 
 **Portador**:

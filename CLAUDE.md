@@ -40,7 +40,7 @@ Vocabulário do domínio em `GLOSSARY.md` (fonte única). Plano de finalização
 
 ### Perfis
 - `producer`: produtor rural. Gerencia apenas os próprios dados (perfil, NF-e, agendamentos, comprovantes).
-- `arisba_admin` (Gestor ARISBA): gerencia o calendário de RIs, cancela agendamentos, exporta CSV e tudo do Operador.
+- `arisba_admin` (Gestor ARISBA): gerencia o calendário de RIs, cancela agendamentos, exporta a planilha (.xlsx) e tudo do Operador.
 - `arisba_operator` (Operador ARISBA): consulta todos os agendamentos e realiza/desfaz check-in. Ver `docs/adr/0002-papeis-gestor-e-operador.md`.
 
 ### In-Scope (MVP)
@@ -50,7 +50,7 @@ Vocabulário do domínio em `GLOSSARY.md` (fonte única). Plano de finalização
 - **Calendário de RIs + Unidade Fixa:** consulta por município e **agendamento por categoria** (`lavaveis`, `nao_lavaveis`, `tampas_secundarias`).
 - **Carteira offline de comprovantes:** comprovantes de devolução disponíveis sem internet.
 - **Guia visual offline:** passo a passo de preparo das embalagens (tríplice lavagem, inutilização, separação).
-- **Painel `/admin`:** CRUD de RIs, lista de agendamentos, check-in e exportação **CSV UTF-8 com BOM**.
+- **Painel `/admin`:** CRUD de RIs, lista de agendamentos, check-in e exportação de **planilha Excel (.xlsx)**, gerada sem dependências (o CSV foi trocado em 27/11/2026: o separador dependia da configuração regional do Excel).
 
 ### Non-Goals (fora da v1)
 - Sem integração com o inpEV ou emissão fiscal.

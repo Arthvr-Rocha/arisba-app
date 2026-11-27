@@ -277,13 +277,13 @@ describe("AdminService — Operador ARISBA (sem ações do Gestor)", () => {
     return { ...ctx, event, appointment };
   }
 
-  it("permissões: sem RIs, CSV nem cancelamento; Gestor tem tudo", () => {
+  it("permissões: sem RIs, planilha nem cancelamento; Gestor tem tudo", () => {
     expect(setup("arisba_operator").service.permissions).toEqual({
       manageEvents: false,
-      exportCsv: false,
+      exportSpreadsheet: false,
       cancelAppointments: false,
     });
-    expect(setup("arisba_admin").service.permissions).toEqual({ manageEvents: true, exportCsv: true, cancelAppointments: true });
+    expect(setup("arisba_admin").service.permissions).toEqual({ manageEvents: true, exportSpreadsheet: true, cancelAppointments: true });
   });
 
   it("não cancela Agendamento — e nem chega a chamar o servidor", async () => {
@@ -312,22 +312,23 @@ describe("AdminService — Operador ARISBA (sem ações do Gestor)", () => {
     expect(remote.eventPatches).toEqual([]);
   });
 
-  it("não exporta CSV; Gestor exporta (e lista vazia é recusada)", () => {
+  it("não exporta a planilha; Gestor exporta .xlsx (e lista vazia é recusada)", () => {
     const { service, appointment } = setupOperator();
-    expect(service.exportAppointmentsCsv([appointment])).toEqual({
+    expect(service.exportAppointmentsXlsx([appointment])).toEqual({
       ok: false,
       message: ADMIN_MESSAGES.managerOnly,
       fieldErrors: {},
     });
 
     const manager = setup("arisba_admin").service;
-    const exported = manager.exportAppointmentsCsv([appointment]);
+    const exported = manager.exportAppointmentsXlsx([appointment]);
     expect(exported.ok).toBe(true);
     if (exported.ok) {
-      expect(exported.data.content.startsWith("﻿")).toBe(true);
-      expect(exported.data.filename).toContain(TODAY);
+      // Assinatura de zip (PK): o .xlsx é um pacote zip.
+      expect([...exported.data.content.slice(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);
+      expect(exported.data.filename).toBe(`arisba-agendamentos-${TODAY}.xlsx`);
     }
-    expect(manager.exportAppointmentsCsv([])).toEqual({ ok: false, message: ADMIN_MESSAGES.nothingToExport, fieldErrors: {} });
+    expect(manager.exportAppointmentsXlsx([])).toEqual({ ok: false, message: ADMIN_MESSAGES.nothingToExport, fieldErrors: {} });
   });
 
   it("carrega tudo, faz e desfaz Check-in como o Gestor", async () => {

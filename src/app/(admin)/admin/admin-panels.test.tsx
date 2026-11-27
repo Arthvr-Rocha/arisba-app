@@ -33,7 +33,7 @@ describe("painéis do /admin (SSR)", () => {
         onAppointmentChanged={() => undefined}
       />,
     );
-    expect(html).toContain("Exportar CSV (Excel)");
+    expect(html).toContain("Exportar planilha (Excel)");
     expect(html).toContain("Unidade Fixa (Ilhéus-BA)");
     expect(html).toContain("Realizar check-in");
     expect(html).toContain("Desfazer check-in");
@@ -48,7 +48,7 @@ describe("painéis do /admin (SSR)", () => {
     const html = renderToStaticMarkup(
       <AppointmentsPanel service={service} events={[]} appointments={[]} today="2026-12-01" online onAppointmentChanged={() => undefined} />,
     );
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Exportar CSV \(Excel\)/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Exportar planilha \(Excel\)/);
     expect(html).toContain("Nenhum agendamento com esses filtros.");
   });
 
@@ -64,7 +64,7 @@ describe("painéis do /admin (SSR)", () => {
     expect(html).not.toMatch(/Excluir|Apagar/);
   });
 
-  it("Operador ARISBA: vê Agendamentos com Check-in, mas sem cancelar, sem CSV e sem ações de RI", () => {
+  it("Operador ARISBA: vê Agendamentos com Check-in, mas sem cancelar, sem planilha e sem ações de RI", () => {
     const appointmentsHtml = renderToStaticMarkup(
       <AppointmentsPanel
         service={operatorService}
@@ -77,7 +77,7 @@ describe("painéis do /admin (SSR)", () => {
     );
     expect(appointmentsHtml).toContain("Realizar check-in");
     expect(appointmentsHtml).toContain("Desfazer check-in");
-    expect(appointmentsHtml).not.toContain("Exportar CSV");
+    expect(appointmentsHtml).not.toContain("Exportar planilha");
     expect(appointmentsHtml).not.toContain("Cancelar agendamento");
 
     const eventsHtml = renderToStaticMarkup(

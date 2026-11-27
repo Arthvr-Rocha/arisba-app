@@ -20,5 +20,5 @@ O Check-in grava hoje 3 números, as Categorias de Embalagem do Agendamento (lav
 
 - Migration nova para os volumes do Check-in; as colunas de previsão do Agendamento ficam como estão.
 - A tela de Check-in precisa continuar rápida: materiais em linhas e volume escolhido por botão, sem a grade inteira.
-- O CSV traz previsão e recebido lado a lado.
+- A planilha de Agendamentos (.xlsx) traz previsão e recebido lado a lado.
 - Difícil de reverter depois que houver Comprovantes emitidos: o formato dos volumes passa a fazer parte da prova.

@@ -7,7 +7,7 @@ import type { RemoteFailureKind } from "@/lib/offline/nfe-repository";
 import type { AdminRemoteRepository, ReceivingEventPayload } from "./admin-repository";
 import type { AdminAppointment, AdminEvent } from "./admin-types";
 import type { EventFormValues } from "./admin-view";
-import { appointmentsCsvFilename, buildAppointmentsCsv } from "./csv";
+import { appointmentsExportFilename, buildAppointmentsXlsx } from "./appointments-export";
 
 export const ADMIN_MESSAGES = {
   // Também cobre sessão expirada (401/PGRST301 são "retryable" no classificador compartilhado).
@@ -225,15 +225,15 @@ export class AdminService {
     return this.changeAppointment(appointment, "scheduled", { status: "cancelled" });
   }
 
-  /** CSV (UTF-8 com BOM) dos agendamentos filtrados. Só Gestor: traz telefone dos Produtores. */
-  exportAppointmentsCsv(
+  /** Planilha Excel (.xlsx) dos agendamentos filtrados. Só Gestor: traz telefone dos Produtores. */
+  exportAppointmentsXlsx(
     appointments: readonly AdminAppointment[],
-  ): AdminResult<{ content: string; filename: string }> {
-    if (!this.permissions.exportCsv) return fail(ADMIN_MESSAGES.managerOnly);
+  ): AdminResult<{ content: Uint8Array<ArrayBuffer>; filename: string }> {
+    if (!this.permissions.exportSpreadsheet) return fail(ADMIN_MESSAGES.managerOnly);
     if (appointments.length === 0) return fail(ADMIN_MESSAGES.nothingToExport);
     return {
       ok: true,
-      data: { content: buildAppointmentsCsv(appointments), filename: appointmentsCsvFilename(this.today()) },
+      data: { content: buildAppointmentsXlsx(appointments), filename: appointmentsExportFilename(this.today()) },
     };
   }
 

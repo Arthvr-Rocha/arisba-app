@@ -22,6 +22,7 @@ import {
   summarizeAppointments,
   type AppointmentFilters,
 } from "@/lib/admin/admin-view";
+import { XLSX_MIME_TYPE } from "@/lib/admin/xlsx";
 import { formatIsoDateBR } from "@/lib/nfe/deadline-view";
 import { Notice, StatusBadge, dangerButton, labelClass, primaryButton, secondaryButton } from "./admin-ui";
 import { CheckInDialog } from "./check-in-dialog";
@@ -38,9 +39,9 @@ interface AppointmentsPanelProps {
 const STATUS_OPTIONS: (AppointmentStatus | "all")[] = ["all", "scheduled", "checked_in", "cancelled"];
 const selectClass = "min-h-12 w-full rounded-lg border-2 border-neutral-700 bg-white px-3 text-base text-neutral-950";
 
-/** Baixa o CSV (Blob UTF-8) e revoga o Object URL depois que o navegador iniciou o download. */
-function downloadCsv(content: string, filename: string): void {
-  const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8;" }));
+/** Baixa a planilha (.xlsx) e revoga o Object URL depois que o navegador iniciou o download. */
+function downloadSpreadsheet(content: Uint8Array<ArrayBuffer>, filename: string): void {
+  const url = URL.createObjectURL(new Blob([content], { type: XLSX_MIME_TYPE }));
   try {
     const link = document.createElement("a");
     link.href = url;
@@ -64,7 +65,7 @@ function SummaryCard({ label, value, hint }: { label: string; value: number; hin
   );
 }
 
-/** Agendamentos: filtros combináveis, totais para dimensionar caminhão/equipe, check-in e CSV. */
+/** Agendamentos: filtros combináveis, totais para dimensionar caminhão/equipe, check-in e planilha. */
 export function AppointmentsPanel({ service, events, appointments, today, online, onAppointmentChanged }: AppointmentsPanelProps) {
   const canCancel = service.permissions.cancelAppointments;
   const [filters, setFilters] = useState<AppointmentFilters>(EMPTY_FILTERS);
@@ -120,9 +121,9 @@ export function AppointmentsPanel({ service, events, appointments, today, online
     if (proceed) await runAction(appointment, () => service.cancelAppointment(appointment), "Agendamento cancelado.");
   }
 
-  function exportCsv() {
-    const result = service.exportAppointmentsCsv(filtered);
-    if (result.ok) downloadCsv(result.data.content, result.data.filename);
+  function exportSpreadsheet() {
+    const result = service.exportAppointmentsXlsx(filtered);
+    if (result.ok) downloadSpreadsheet(result.data.content, result.data.filename);
     else setMessage({ tone: "error", text: result.message });
   }
 
@@ -132,9 +133,9 @@ export function AppointmentsPanel({ service, events, appointments, today, online
         <h2 id="agendamentos-titulo" className="text-2xl font-bold text-neutral-950">
           Agendamentos
         </h2>
-        {service.permissions.exportCsv && (
-          <button type="button" onClick={exportCsv} disabled={filtered.length === 0} className={`${primaryButton} w-full sm:w-auto`}>
-            Exportar CSV (Excel)
+        {service.permissions.exportSpreadsheet && (
+          <button type="button" onClick={exportSpreadsheet} disabled={filtered.length === 0} className={`${primaryButton} w-full sm:w-auto`}>
+            Exportar planilha (Excel)
           </button>
         )}
       </div>

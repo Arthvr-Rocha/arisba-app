@@ -15,8 +15,8 @@ export function isArisbaStaff(role: UserRole | null | undefined): role is StaffR
 export interface StaffPermissions {
   /** Criar, editar, desativar e reativar RIs. */
   manageEvents: boolean;
-  /** Exportar o CSV (traz telefone dos Produtores). Trava só de interface (decisão de 27/11/2026). */
-  exportCsv: boolean;
+  /** Exportar a planilha (.xlsx) de Agendamentos (traz telefone dos Produtores). Trava só de interface (decisão de 27/11/2026). */
+  exportSpreadsheet: boolean;
   /** Cancelar Agendamento (só a gerente; travado também no trigger do banco). */
   cancelAppointments: boolean;
 }
@@ -24,7 +24,7 @@ export interface StaffPermissions {
 /** Gestor faz tudo; Operador só consulta Agendamentos e faz/desfaz Check-in. */
 export function staffPermissions(role: StaffRole): StaffPermissions {
   const manager = role === "arisba_admin";
-  return { manageEvents: manager, exportCsv: manager, cancelAppointments: manager };
+  return { manageEvents: manager, exportSpreadsheet: manager, cancelAppointments: manager };
 }
 
 /** Nome do papel na interface (glossário: nunca "Admin"). */

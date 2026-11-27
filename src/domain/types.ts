@@ -1,7 +1,7 @@
 /**
  * Perfis de acesso do app (ADR 0002):
  * - `producer`: Produtor;
- * - `arisba_admin`: Gestor ARISBA (tudo do Operador + RIs e CSV);
+ * - `arisba_admin`: Gestor ARISBA (tudo do Operador + RIs, cancelamento e planilha);
  * - `arisba_operator`: Operador ARISBA (Agendamentos e Check-in).
  */
 export type UserRole = "producer" | "arisba_admin" | "arisba_operator";

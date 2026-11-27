@@ -21,11 +21,11 @@ Documento para os agentes que orquestram e executam (Gemini como orquestrador; C
 | D-6 | Revendas são **só canal de divulgação** (cartaz com QR no balcão). Sem perfil de Revenda no app. |
 | D-7 | Página pública institucional **não** entra no app: será um **site separado** (ver `docs/site-arisba-brief.md`), que linka para o app. |
 | D-8 | Entrega Avulsa no Piloto recebe **comprovante de papel**, como hoje. Check-in de Entrega Avulsa no app fica para depois do Piloto. |
-| D-9 | Métricas do Piloto: Produtores cadastrados, NF-e cadastradas, Agendamentos × comparecimentos, tempo de Check-in por Produtor, satisfação (pergunta do operador). Maioria sai do CSV do `/admin`. |
+| D-9 | Métricas do Piloto: Produtores cadastrados, NF-e cadastradas, Agendamentos × comparecimentos, tempo de Check-in por Produtor, satisfação (pergunta do operador). Maioria sai da planilha de Agendamentos do `/admin`. |
 | D-10 | Design: adotar padrões do **Material Design 3 só como tokens** no Tailwind (sem biblioteca de componentes MD3, sem fonte web). Em duas etapas: pequena agora (Fase 1.5), resto depois do Piloto com base no uso real. Ressalvas em `docs/design-md3.md`. |
 | D-11 | Textos da interface (pedido da ARISBA, 26/11/2026): **não citar a ADAB** — usar "órgãos de fiscalização"; citar a lei por extenso ("Lei Federal nº 14.785, de 27 de dezembro de 2023"); em Meus Comprovantes: "guardar para apresentar, quando necessário, aos órgãos de fiscalização"; orientar "até devolver, armazenar em local coberto e ventilado". Código e docs internos podem seguir usando "ADAB". |
 | D-12 | O Check-in e o Comprovante de Devolução **espelham o Talão** (Grupos de Recebimento); o Agendamento segue com as 3 Categorias só como previsão. ADR `docs/adr/0001-checkin-por-grupos-do-talao.md`. |
-| D-13 | Dois papéis: **Gestor ARISBA** (`arisba_admin`, cria RIs e exporta CSV) e **Operador ARISBA** (`arisba_operator`, Agendamentos e Check-in). ADR `docs/adr/0002-papeis-gestor-e-operador.md`. |
+| D-13 | Dois papéis: **Gestor ARISBA** (`arisba_admin`, cria RIs, cancela Agendamentos e exporta a planilha) e **Operador ARISBA** (`arisba_operator`, Agendamentos e Check-in). ADR `docs/adr/0002-papeis-gestor-e-operador.md`. |
 | D-14 | **CPF/CNPJ obrigatório para agendar** (não para criar conta), pedido no primeiro Agendamento e validado offline. Nunca aparece em `/verificar`. |
 | D-15 | Comprovante tem **Número do Comprovante** sequencial (ex.: ARISBA-2026-000123) + Código de Verificação; Observações; Portador ("Devolvido por") quando não é o Produtor; aviso dos órgãos fiscalizadores quando houver laváveis contaminadas. Primeiro Check-in vale (dois aparelhos); desfazer cancela, registra quem. Check-in exige internet no Piloto. |
 
@@ -42,7 +42,7 @@ Perguntas que faltam (anexo A); os dados da Unidade Fixa já estão em `src/lib/
 2. Supabase Auth: **Site URL** e **Redirect URLs** do domínio.
 3. **SMTP próprio** no Supabase (confirmação e Magic Link).
 4. Push no **iPhone** instalado pela Tela de Início (HTTPS do deploy).
-5. Fluxo do `/admin` com escrita: criar RI → agendar como Produtor → Check-in com ajuste, desfazer, cancelar, desativar/reativar, Esc na confirmação de data, **CSV aberto no Excel**.
+5. Fluxo do `/admin` com escrita: criar RI → agendar como Produtor → Check-in com ajuste, desfazer, cancelar, desativar/reativar, Esc na confirmação de data, **planilha (.xlsx) aberta no Excel**.
 6. Validações pendentes do D06 (`/prazos`) e D07 (`/agenda`), incluindo offline.
 - Passos só-humanos (painéis Supabase/Vercel/DNS): candidato a `/wizard`.
 
@@ -72,7 +72,7 @@ Decisões D-12 a D-15 (sessão de grilling de 27/11/2026, a partir do Talão). S
 1. Cadastrar o RI real no `/admin`; cartaz com QR para as Revendas do município.
 2. Convidar 10–30 Produtores (onboarding assistido se preciso).
 3. No dia: Check-in pelo `/admin`; Entregas Avulsas em papel.
-4. Depois: exportar CSV e medir D-9; `/retro` da sessão; decidir a Fase 4.
+4. Depois: exportar a planilha e medir D-9; `/retro` da sessão; decidir a Fase 4.
 
 ### Fase 4 — Pós-Piloto (backlog, não aprovado)
 - Design MD3, etapa 2: itens adiados de `docs/design-md3.md`, só os que o Piloto mostrar necessários.
