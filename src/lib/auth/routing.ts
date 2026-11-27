@@ -13,14 +13,17 @@ const INTERNAL_ORIGIN = "http://internal.invalid";
 const OPEN_STATIC_PATHS = new Set(["/guia", "/offline"]);
 
 /**
- * Rotas acessíveis sem sessão: /login, /auth/* (callback e signout) e as
- * páginas estáticas offline (/guia, /offline).
+ * Rotas acessíveis sem sessão: /login, /auth/* (callback e signout), as
+ * páginas estáticas offline (/guia, /offline) e a verificação pública do
+ * Comprovante (/verificar/<código>), que o fiscal abre pelo QR.
  */
 function isPublicPath(pathname: string): boolean {
   return (
     pathname === "/login" ||
     pathname === "/auth" ||
     pathname.startsWith("/auth/") ||
+    pathname === "/verificar" ||
+    pathname.startsWith("/verificar/") ||
     OPEN_STATIC_PATHS.has(pathname)
   );
 }

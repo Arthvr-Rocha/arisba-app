@@ -27,9 +27,9 @@ Ciclo fechado por diff:
 
     phase: FASE_2_COMPROVANTE
     spec_version: 1.0-frozen (MVP) + .scratch/comprovante-devolucao/spec.md (Fase 2)
-    completed_diffs: [D01, D02, D03, D03-hotfix, D04, D05, D06, brand, D07, D08, D09, D10, F2-01, xlsx, F2-02, F2-03, F2-04, F2-05, F2-08]
-    active_diff: F2-06
-    remaining_diffs: [F2-06, F2-07]
+    completed_diffs: [D01, D02, D03, D03-hotfix, D04, D05, D06, brand, D07, D08, D09, D10, F2-01, xlsx, F2-02, F2-03, F2-04, F2-05, F2-08, F2-06]
+    active_diff: F2-07
+    remaining_diffs: [F2-07]
 
 ### Estado do Git e Ambiente Local
 - **No GitHub (`origin/main`, push em 27/11/2026 até `4cf9a1f`):** tudo do MVP (`D01`–`D10`, `D03-hotfix`, `brand`) e da Fase 2 aceita: `F2-01` (`33b604a`), planilha `.xlsx` (`729cc39`) e `F2-02` (`4cf9a1f`).
@@ -55,6 +55,7 @@ Ciclo fechado por diff:
 - **Backend/Auth:** `@supabase/supabase-js@2.119.2`, `@supabase/ssr@0.12.7`
 - **Offline/PWA:** `idb@8.0.4`, `fake-indexeddb@6.2.8` (dev), Service Worker manual em `public/sw.js` (`CACHE_VERSION = "v3"` + `?build=<id>` por deploy, sem `next-pwa`/`serwist`), IndexedDB `arisba-offline` `v4`
 - **Scanner (`D06`):** `@zxing/browser@^0.2.1` + `@zxing/library@^0.23.0`
+- **QR do Comprovante (`F2-06`):** `qrcode-generator@2.0.4` (versão exata, MIT, sem dependências) — gerar QR offline com correção de erro confiável.
 - **Web Push (`D09`):** zero dependências — VAPID ES256 (RFC 8292) + `aes128gcm` (RFC 8291/8188) com `crypto.subtle` em `supabase/functions/_shared/`
 - **Qualidade:** `vitest@5.1.1` (38 suítes / 672 testes passando), `eslint@9.39.5` (com regra própria `script` + `no-undef` para `public/sw.js`)
 
@@ -75,6 +76,7 @@ Ciclo fechado por diff:
 | **`D07`** | `ACCEPT` | No GitHub (`c0486a5`) | Agenda (`/agenda` sem PII SSR): calendário de RIs por município, cartão da Unidade Fixa da ARISBA, agendamento por categoria e cancelamento (`scheduled → cancelled`), IndexedDB `v3` (`appointments` + compatibilidade forward com `VersionError`), `<dialog>` nativo (`ConfirmDialog`), SW por build (`/sw.js?build=<id>`) e helpers offline compartilhados (`resolveOfflineUserId`, `requestShellCache`, `useOnlineStatus`). |
 | **`D08`** | `ACCEPT` | No GitHub | Carteira de Comprovantes (`/comprovantes` sem PII SSR): upload de foto comprimida via `<canvas>` (`<= 1600px`, JPEG `0.82` com fundo branco, zero deps) ou PDF (`<= 10 MB`) para `receipts/<uid>/...`, guarda mínima legal ADAB (+365d), IndexedDB `v4` (`receipts` + `receipt_blobs`) com abertura em modo avião, remoção de órfão no Storage em falha de `INSERT`, visualizador `<dialog>` com revogação segura de Object URL e barra inferior completa (5 abas). Validado no Supabase real. |
 | **`D09`** | `ACCEPT` | No GitHub | Alertas: banner in-app offline (`deadline-alert-banner.tsx` em `/inicio` e `/offline`, que segue `○`), opt-in Web Push em `/prazos` (5 estados + guia de instalação no iOS, permissão só no clique), RPC `SECURITY DEFINER` `upsert_push_subscription` (reatribui endpoint em celular compartilhado), limpeza da inscrição no logout, `sw.js` com `push`/`notificationclick` (só caminhos internos; foca sem recarregar se já está no destino), Edge Function `send-deadline-alerts` (marco mais urgente, log só após push 2xx, 404/410 apaga inscrição, `CRON_SECRET` em tempo constante) e trava `src/lib/env-example.test.ts` contra segredos no `.env.example`. Validado no Supabase real. |
+| **`F2-06`** | Feito | No GitHub | **Verificação pública e QR**: RPC `verify_return_receipt` (anon, só campos permitidos) em `202611270007`; página `/verificar/<código>`; QR offline com `qrcode-generator@2.0.4` (justificado; teste decodifica com ZXing) na Carteira e no PDF. |
 | **`F2-08`** | Feito | No GitHub | **Assinaturas com o dedo** no Check-in ("Devolvido por" e "Recebido por"): `src/domain/signature.ts` + `src/components/signature.tsx` (canvas, sem biblioteca); `202611270006_receipt_signatures.sql` (colunas + RPC de 7 parâmetros). Aparecem no `/admin` e no Comprovante/PDF. |
 | **`F2-05`** | Feito | No GitHub | **Comprovante na Carteira** (via do Produtor): IndexedDB `v5` com `return_receipts` (limpa no logout); Carteira lista Emitidos (selo ARISBA, válido/cancelado) e Anexados por data; documento no formato do Talão com **"Salvar em PDF / Imprimir"** (impressão do navegador, A4, offline, sem biblioteca). Sem migration. |
 | **`F2-03+04`** | `ACCEPT` | No GitHub | **Comprovante de Devolução** (tickets 03 e 04 juntos): domínio `src/domain/receiving-groups.ts`; `202611270004_return_receipts.sql` (tabela `return_receipts`, RPCs `check_in_appointment`/`undo_check_in` só staff, número `ARISBA-AAAA-NNNNNN` por ano, Código de Verificação 130 bits, trigger recusa Check-in/desfazer por UPDATE direto, previsão não é sobrescrita); diálogo de Check-in no formato do Talão e Comprovante na lista do `/admin`. PGlite 97/97. Migration **aplicada no Supabase real em 27/11/2026** e conferida (RLS, policies só SELECT, RPCs só para authenticated, gerador de código interno, trigger). |
@@ -139,6 +141,7 @@ Ciclo fechado por diff:
    - O Comprovante **precisa** de alternativa em PDF (decisão do usuário, 27/11/2026): "Salvar em PDF / Imprimir" pela impressão do navegador, sem biblioteca nova (ticket 05: `return-receipt-document.tsx` + `@media print` em `globals.css`, portal no `<body>` com a classe `printing-receipt`).
    - **Assinaturas com o dedo** (decisão da gerente): "Recebido por" (funcionário da ARISBA, cada um com a própria conta) e "Devolvido por" (Produtor ou Portador), no Check-in; ticket 08, antes do 06.
    - **SIP do Sistema Campo Limpo (inpEV):** a gerente lança cada Comprovante no SIP, que gera a nota oficial com QR próprio; **sem integração** no app. A fiscalização aceita a nota do SIP **ou** o Comprovante da ARISBA, então o ticket 06 (QR + `/verificar`) continua.
+   - **Verificação pública** (`/verificar/<código>`): única rota de dados sem login; a RPC `verify_return_receipt` é a **única** função aberta a `anon` (teste de schema trava a lista). Nunca devolve CPF/CNPJ, nome completo, telefone, Portador, assinaturas ou o código.
    - Via do Produtor offline: IndexedDB `v5`, store `return_receipts` (cópia completa da linha, inclusive CPF/CNPJ e Código de Verificação do próprio Produtor); limpa no logout via `OFFLINE_STORES`.
 9. **CPF/CNPJ do Produtor (Fase 2 · ticket 02, D-14):**
    - `profiles.cpf_cnpj` só dígitos (11 ou 14, check `profiles_cpf_cnpj_format`); dígitos verificadores conferidos no app (`src/domain/cpf-cnpj.ts`), nunca só no cliente para a regra de agendar: `appointments_insert_own` exige CPF/CNPJ no perfil (só INSERT; Agendamentos antigos continuam válidos).

@@ -89,6 +89,7 @@ describe("migrations: arquivos", () => {
       "202611270004_return_receipts.sql",
       "202611270005_receipt_items_kg.sql",
       "202611270006_receipt_signatures.sql",
+      "202611270007_verify_return_receipt.sql",
     ]);
   });
 
@@ -352,7 +353,7 @@ describe("migrations: funções SECURITY DEFINER", () => {
     expect(sql).toMatch(/create trigger on_auth_user_created after insert on auth\.users/);
   });
 
-  it("encontra as 6 funções SECURITY DEFINER (lista fechada, com e sem parâmetros)", () => {
+  it("encontra as 7 funções SECURITY DEFINER (lista fechada, com e sem parâmetros)", () => {
     expect([...new Set(securityDefinerFunctions.map((f) => f.name))].sort()).toEqual([
       "check_in_appointment",
       "handle_new_user",
@@ -360,6 +361,7 @@ describe("migrations: funções SECURITY DEFINER", () => {
       "is_arisba_staff",
       "undo_check_in",
       "upsert_push_subscription",
+      "verify_return_receipt",
     ]);
   });
 
@@ -369,20 +371,23 @@ describe("migrations: funções SECURITY DEFINER", () => {
     }
   });
 
-  it("toda função SECURITY DEFINER revoga EXECUTE de public e anon", () => {
+  /** Única função aberta a quem não está logado: a verificação pública do Comprovante (ticket 06). */
+  const PUBLIC_FUNCTIONS = ["verify_return_receipt"];
+
+  it("toda função SECURITY DEFINER revoga EXECUTE de public (e de anon, salvo a verificação pública)", () => {
     for (const fn of securityDefinerFunctions) {
       const revoke = new RegExp(`revoke execute on function public\\.${fn.name}\\([^)]*\\) from ([^;]*);`).exec(sql);
       expect(revoke, `${fn.name} sem revoke execute`).not.toBeNull();
       const roles = (revoke?.[1] ?? "").split(",").map((role) => role.trim());
       expect(roles).toContain("public");
-      expect(roles).toContain("anon");
+      if (!PUBLIC_FUNCTIONS.includes(fn.name)) expect(roles, fn.name).toContain("anon");
     }
   });
 
-  it("nenhuma função SECURITY DEFINER concede EXECUTE para anon/public", () => {
+  it("só a verificação pública concede EXECUTE para anon; nenhuma para public", () => {
     for (const m of allMatches(/grant execute on function public\.(\w+)\([^)]*\) to ([^;]*);/g)) {
       const roles = (m[2] ?? "").split(",").map((role) => role.trim());
-      expect(roles, `${m[1]} concedida a anon/public`).not.toContain("anon");
+      if (!PUBLIC_FUNCTIONS.includes(m[1] ?? "")) expect(roles, `${m[1]} concedida a anon`).not.toContain("anon");
       expect(roles).not.toContain("public");
     }
   });
@@ -546,6 +551,42 @@ describe("migrations: assinaturas no Comprovante (ticket 08)", () => {
     expect(definition).toContain(`p_path ~ '${SIGNATURE_RE}'`);
     expect(definition).toContain("char_length(p_path) <= 20000");
     expect(sql).toContain("revoke execute on function public.is_valid_signature(text) from public, anon, authenticated;");
+  });
+});
+
+describe("migrations: verificação pública do Comprovante (ticket 06)", () => {
+  it("verify_return_receipt: SECURITY DEFINER, STABLE, search_path fixo, aberta a anon", () => {
+    const definition = functionDefinition("verify_return_receipt");
+    expect(definition).toContain("security definer");
+    expect(definition).toContain("stable");
+    expect(definition).toContain("set search_path = public");
+    expect(sql).toContain("revoke execute on function public.verify_return_receipt(text) from public;");
+    expect(sql).toContain("grant execute on function public.verify_return_receipt(text) to anon, authenticated, service_role;");
+  });
+
+  it("devolve só o permitido (nunca CPF/CNPJ, telefone, nome completo, Portador, assinaturas, código)", () => {
+    const definition = functionDefinition("verify_return_receipt");
+    const built = /jsonb_build_object\( 'found', true, (.*?)\) into v_result/.exec(definition)?.[1] ?? "";
+    expect(built).toContain("'status', r.status");
+    expect(built).toContain("'receipt_number', r.receipt_number");
+    expect(built).toContain("'issued_at', r.issued_at");
+    expect(built).toContain("'location_name', r.location_name");
+    expect(built).toContain("'items', r.items");
+    expect(built).toContain("'producer_initials', public.name_initials(r.producer_name)");
+    expect(built).toContain("'producer_municipality', r.producer_municipality");
+    for (const forbidden of ["cpf", "phone", "carrier", "signature", "'producer_name'", "verification_code", "user_id", "notes", "issued_by"]) {
+      expect(built, forbidden).not.toContain(forbidden);
+    }
+  });
+
+  it("código inexistente responde no mesmo formato, sem pistas; aceita código digitado com variações", () => {
+    const definition = functionDefinition("verify_return_receipt");
+    expect(definition).toContain("return jsonb_build_object('found', false);");
+    expect(definition).toContain("translate(upper(coalesce(p_code, '')), 'oil', '011')");
+  });
+
+  it("name_initials é interna (sem EXECUTE para a API)", () => {
+    expect(sql).toContain("revoke execute on function public.name_initials(text) from public, anon, authenticated;");
   });
 });
 

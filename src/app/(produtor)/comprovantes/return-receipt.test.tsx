@@ -7,7 +7,12 @@ import { ReturnReceiptSheet } from "./return-receipt-document";
 describe("Comprovante de Devolução na Carteira (SSR)", () => {
   it("cartão: selo da ARISBA, número, local, linhas, quem recebeu, guarda e botão de PDF", () => {
     const html = renderToStaticMarkup(
-      <ReturnReceiptCard receipt={returnReceiptFixture({ carrier_name: "Portador Teste" })} today="2026-12-15" onOpen={() => undefined} />,
+      <ReturnReceiptCard
+        receipt={returnReceiptFixture({ carrier_name: "Portador Teste" })}
+        today="2026-12-15"
+        onOpen={() => undefined}
+        origin="https://app.teste"
+      />,
     );
     expect(html).toContain("Emitido pela ARISBA");
     expect(html).toContain("Válido");
@@ -18,6 +23,8 @@ describe("Comprovante de Devolução na Carteira (SSR)", () => {
     expect(html).toContain("Devolvido por <strong>Portador Teste</strong>");
     expect(html).toContain("Guardar até 10/12/2027");
     expect(html).toContain("Abrir comprovante / Salvar em PDF");
+    // QR do Código de Verificação, gerado no aparelho, apontando para a página pública.
+    expect(html).toContain('aria-label="QR para conferir o comprovante: https://app.teste/verificar/ABCDE-FGHJK-MNPQR-STVWX-YZ0123"');
     expect(html).not.toContain("órgãos fiscalizadores");
     expect(html).not.toMatch(/ADAB/);
   });
@@ -52,6 +59,7 @@ describe("Comprovante de Devolução na Carteira (SSR)", () => {
       <ReturnReceiptSheet
         receipt={returnReceiptFixture({ carrier_name: "Portador Teste", carrier_document: "12.345.678-9", notes: "Tudo certo" })}
         today="2026-12-15"
+        origin="https://app.teste"
       />,
     );
     expect(html).toContain("Comprovante de Devolução");
@@ -70,6 +78,9 @@ describe("Comprovante de Devolução na Carteira (SSR)", () => {
     expect(html).toContain('aria-label="Assinatura — Devolvido por: Portador Teste"');
     expect(html).toContain('aria-label="Assinatura — Recebido por: Encarregado Teste"');
     expect(html).toContain('d="M10 10 L80 60 L150 20 M200 40 L260 90"');
+    // QR e código de verificação impressos para conferência.
+    expect(html).toContain("verificar/ABCDE-FGHJK-MNPQR-STVWX-YZ0123");
+    expect(html).toContain(">ABCDE-FGHJK-MNPQR-STVWX-YZ0123<");
   });
 
   it("Comprovante antigo, sem assinaturas, não mostra quadro vazio", () => {

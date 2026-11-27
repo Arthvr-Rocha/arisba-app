@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { BrandLogo } from "@/components/brand-logo";
+import { ReceiptQr, appOrigin } from "@/components/receipt-qr";
 import { SignatureImage } from "@/components/signature";
 import { formatCpfCnpj } from "@/domain/cpf-cnpj";
 import { CONTAMINATED_NOTICE } from "@/domain/receiving-groups";
@@ -29,7 +30,16 @@ interface ReturnReceiptDocumentProps {
 }
 
 /** Corpo do Comprovante no formato do Talão (também usado na impressão / PDF). */
-export function ReturnReceiptSheet({ receipt, today }: { receipt: LocalReturnReceipt; today: string }) {
+export function ReturnReceiptSheet({
+  receipt,
+  today,
+  origin = appOrigin(),
+}: {
+  receipt: LocalReturnReceipt;
+  today: string;
+  /** Domínio do app para o QR (padrão: o do aparelho). */
+  origin?: string;
+}) {
   const cancelled = receipt.status === "cancelled";
   const retention = returnReceiptRetention(receipt, today);
   const sections = receiptSections(receipt);
@@ -145,6 +155,14 @@ export function ReturnReceiptSheet({ receipt, today }: { receipt: LocalReturnRec
       {showsContaminatedNotice(receipt) && (
         <p className="border-2 border-neutral-900 p-2 text-sm font-bold">Atenção: {CONTAMINATED_NOTICE}</p>
       )}
+
+      <div className="receipt-group flex items-center gap-3 border-t-2 border-neutral-900 pt-3">
+        <ReceiptQr code={receipt.verification_code} origin={origin} className="w-32 shrink-0" />
+        <p className="text-sm">
+          <strong>Conferência:</strong> aponte a câmera para o QR para ver se este comprovante é válido. Código de
+          verificação: <span className="font-mono">{receipt.verification_code}</span>
+        </p>
+      </div>
 
       {cancelled ? (
         <p className="text-sm font-semibold text-red-900">{cancellationText(receipt)}</p>

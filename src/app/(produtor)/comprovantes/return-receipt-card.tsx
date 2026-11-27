@@ -1,5 +1,6 @@
 "use client";
 
+import { ReceiptQr, appOrigin } from "@/components/receipt-qr";
 import { CONTAMINATED_NOTICE } from "@/domain/receiving-groups";
 import { formatIsoDateBR } from "@/lib/nfe/deadline-view";
 import type { LocalReturnReceipt } from "@/lib/offline/db";
@@ -16,13 +17,15 @@ interface ReturnReceiptCardProps {
   receipt: LocalReturnReceipt;
   today: string;
   onOpen: () => void;
+  /** Domínio do app para o QR (padrão: o do aparelho). */
+  origin?: string;
 }
 
 /**
  * Comprovante de Devolução emitido pela ARISBA no Check-in (via do Produtor).
  * Vem do aparelho: abre sem internet. Cancelado continua visível, marcado.
  */
-export function ReturnReceiptCard({ receipt, today, onOpen }: ReturnReceiptCardProps) {
+export function ReturnReceiptCard({ receipt, today, onOpen, origin = appOrigin() }: ReturnReceiptCardProps) {
   const cancelled = receipt.status === "cancelled";
   const retention = returnReceiptRetention(receipt, today);
   const sections = receiptSections(receipt);
@@ -101,6 +104,14 @@ export function ReturnReceiptCard({ receipt, today, onOpen }: ReturnReceiptCardP
             : `Guarda mínima de 1 ano cumprida em ${formatIsoDateBR(retention.keepUntil)}`}
         </p>
       )}
+
+      <div className="flex items-center gap-3 rounded-lg border-2 border-neutral-300 p-2">
+        <ReceiptQr code={receipt.verification_code} origin={origin} className="w-28 shrink-0" />
+        <p className="text-sm text-neutral-900">
+          <strong>Para o fiscal:</strong> aponte a câmera do celular para o QR e confira se o comprovante é válido. Funciona
+          mesmo com este aparelho sem internet.
+        </p>
+      </div>
 
       <p className="inline-flex w-fit items-center rounded-md bg-green-800 px-2 py-1 text-sm font-bold text-white">
         Salvo no aparelho (abre sem internet)

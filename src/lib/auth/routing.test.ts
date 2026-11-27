@@ -91,6 +91,10 @@ describe("resolveAuthRedirect", () => {
     ["/admin", "/login?next=%2Fadmin", "/onboarding", "/inicio", null, null],
     ["/admin/ris", "/login?next=%2Fadmin%2Fris", "/onboarding", "/inicio", null, null],
     ["/guia/extra", "/login?next=%2Fguia%2Fextra", "/onboarding", null, "/admin", "/admin"],
+    // Verificação pública do Comprovante: aberta a todos, sem login e sem redirecionar.
+    ["/verificar/ABCDE-FGHJK-MNPQR-STVWX-YZ0123", null, null, null, null, null],
+    ["/verificar", null, null, null, null, null],
+    ["/verificarx", "/login?next=%2Fverificarx", "/onboarding", null, "/admin", "/admin"],
     ["/administrativo", "/login?next=%2Fadministrativo", "/onboarding", null, "/admin", "/admin"],
   ];
 

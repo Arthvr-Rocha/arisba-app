@@ -475,6 +475,11 @@ export type Database = {
         };
         Returns: Json;
       };
+      /** Verificação pública do Comprovante (anon): só situação, número, data, local, linhas, iniciais e município. */
+      verify_return_receipt: {
+        Args: { p_code: string };
+        Returns: Json;
+      };
       /** Desfaz o Check-in e cancela o Comprovante válido (só staff). */
       undo_check_in: {
         Args: { p_appointment_id: string };
