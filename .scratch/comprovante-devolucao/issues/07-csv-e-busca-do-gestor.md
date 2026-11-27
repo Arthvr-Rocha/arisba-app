@@ -7,7 +7,7 @@
 **Status:** done (27/11/2026)
 
 - [x] Colunas novas na planilha (`src/lib/admin/appointments-export.ts`), mantendo a ordem das colunas atuais; números como número e datas como data.
-- [x] Exportação só para o Gestor (interface e dados).
+- [x] Exportação só para o Gestor (trava de interface — decisão da ARISBA de 27/11/2026: a planilha é montada no navegador com dados que o Operador também lê para o Check-in).
 - [x] Busca por Número do Comprovante na lista de Agendamentos.
 - [x] Testes: planilha (colunas, cancelado), serviço do admin (busca, Operador sem exportar).
 - [x] typecheck, lint e test passando.

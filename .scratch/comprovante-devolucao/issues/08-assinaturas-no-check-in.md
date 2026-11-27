@@ -24,3 +24,4 @@
 - Check-in: "Devolvido por — <Portador ou Produtor>" e "Recebido por — <quem está logado>"; as duas obrigatórias.
 - `202611270006_receipt_signatures.sql`: colunas `received_signature`/`delivered_signature` (formato + tamanho; antigos ficam null), `is_valid_signature` interna, RPC `check_in_appointment` com 7 parâmetros (a de 5 sai). PGlite 121/121.
 - Assinaturas no `/admin` (via da ARISBA) e na folha do Comprovante/PDF (Carteira, offline).
+- Após a revisão de código: o banco passou a conferir as mesmas regras do app (pontos dentro do quadro 600×200 e extensão mínima), não só o formato. PGlite 136/136.

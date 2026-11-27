@@ -223,6 +223,20 @@ export function hasContaminatedWashables(lines: readonly ReceivedLine[]): boolea
   return lines.some((line) => line.group === "lavavel_contaminada");
 }
 
+/** `items` vindos do banco (jsonb) → linhas válidas do Talão; o que não passar no schema fica de fora. */
+export function parseReceivedLines(value: unknown): ReceivedLine[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const parsed = receivedLineSchema.safeParse(item);
+    return parsed.success ? [parsed.data as ReceivedLine] : [];
+  });
+}
+
+/** "Devolvido por" do Talão: o Portador, quando informado; senão o Produtor. */
+export function deliveredByName(carrierName: string | null | undefined, producerName: string | null | undefined): string {
+  return carrierName?.trim() || producerName?.trim() || "Produtor";
+}
+
 // ---------------------------------------------------------------------------
 // Número do Comprovante
 // ---------------------------------------------------------------------------

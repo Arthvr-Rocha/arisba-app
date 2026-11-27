@@ -1,8 +1,13 @@
 import { qrSvgPath } from "@/lib/receipts/qr";
 import { verificationUrl } from "@/lib/receipts/verification";
 
-/** Domínio do app (o do aparelho; no PWA instalado é o endereço publicado). */
+/**
+ * Endereço do app para o QR: o oficial (definido no build, ver next.config.ts)
+ * ou, sem ele, o endereço em que o app está aberto.
+ */
 export function appOrigin(): string {
+  const configured = process.env.NEXT_PUBLIC_APP_ORIGIN;
+  if (configured) return configured;
   return typeof window === "undefined" ? "" : window.location.origin;
 }
 

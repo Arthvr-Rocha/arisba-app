@@ -31,7 +31,7 @@ import {
   type AppointmentFilters,
 } from "@/lib/admin/admin-view";
 import { XLSX_MIME_TYPE } from "@/lib/admin/xlsx";
-import { describeLine, sortLines } from "@/domain/receiving-groups";
+import { deliveredByName, describeLine, sortLines } from "@/domain/receiving-groups";
 import { formatIsoDateBR } from "@/lib/nfe/deadline-view";
 import { Notice, StatusBadge, dangerButton, labelClass, primaryButton, secondaryButton } from "./admin-ui";
 import { CheckInDialog } from "./check-in-dialog";
@@ -106,7 +106,7 @@ function ReceiptSummary({ appointment }: { appointment: AdminAppointment }) {
         </p>
         <p className="text-sm text-neutral-900">{sortLines(receipt.items).map(describeLine).join(" · ")}</p>
         {receipt.notes && <p className="text-sm text-neutral-900">Obs. do Check-in: {receipt.notes}</p>}
-        <ReceiptSignatures receipt={receipt} deliveredBy={receipt.carrier_name || appointment.producer?.name || "Produtor"} />
+        <ReceiptSignatures receipt={receipt} deliveredBy={deliveredByName(receipt.carrier_name, appointment.producer?.name)} />
       </div>
     );
   }

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, TablesInsert } from "@/lib/database.types";
+import { parseReceivedLines } from "@/domain/receiving-groups";
 import type { LocalReceipt, LocalReturnReceipt } from "@/lib/offline/db";
 import { classifyRemoteError, type RemoteFailureKind, type RemoteResult } from "@/lib/offline/nfe-repository";
 
@@ -60,7 +61,9 @@ export function createSupabaseReceiptsRepository(supabase: SupabaseClient<Databa
           .select("*")
           .eq("user_id", userId)
           .order("issued_at", { ascending: false });
-        return error ? dbFailure(error) : { ok: true, data: (data ?? []) as unknown as LocalReturnReceipt[] };
+        if (error) return dbFailure(error);
+        // Linhas conferidas com o schema do domínio antes de irem para o aparelho.
+        return { ok: true, data: (data ?? []).map((row) => ({ ...row, items: parseReceivedLines(row.items) })) };
       } catch (error) {
         return dbFailure(error);
       }

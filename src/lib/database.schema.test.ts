@@ -548,8 +548,11 @@ describe("migrations: assinaturas no Comprovante (ticket 08)", () => {
   it("validação da assinatura é interna (sem EXECUTE para a API) e usa o mesmo formato", () => {
     const definition = functionDefinition("is_valid_signature");
     expect(definition).not.toContain("security definer");
-    expect(definition).toContain(`p_path ~ '${SIGNATURE_RE}'`);
-    expect(definition).toContain("char_length(p_path) <= 20000");
+    expect(definition).toContain(`p_path !~ '${SIGNATURE_RE}'`);
+    expect(definition).toContain("char_length(p_path) > 20000");
+    // Mesmas regras do domínio: dentro do quadro 600×200 e sem toque acidental (extensão >= 20).
+    expect(definition).toContain("if v_x > 600 or v_y > 200 then return false;");
+    expect(definition).toContain("return greatest(v_max_x - v_min_x, v_max_y - v_min_y) >= 20;");
     expect(sql).toContain("revoke execute on function public.is_valid_signature(text) from public, anon, authenticated;");
   });
 });

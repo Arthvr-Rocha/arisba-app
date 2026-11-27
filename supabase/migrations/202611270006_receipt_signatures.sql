@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Fase 2 · Ticket 08 — Assinaturas com o dedo no Check-in (Talão)
 --
--- - Comprovante ganha as assinaturas "Recebido por" (funcionário da ARISBA)
+-- - Comprovante ganha as assinaturas "Recebido por" (Operador ou Gestor ARISBA que recebeu)
 --   e "Devolvido por" (Produtor ou Portador), como traço SVG compacto num
 --   quadro fixo de 600x200 (só M/L com inteiros; espelha src/domain/signature.ts).
 -- - Comprovantes antigos, de antes das assinaturas, ficam sem elas (null).
@@ -18,17 +18,41 @@ alter table public.return_receipts
   add constraint return_receipts_delivered_signature_format
     check (delivered_signature is null or (char_length(delivered_signature) <= 20000 and delivered_signature ~ '^M[0-9]{1,3} [0-9]{1,3}( L[0-9]{1,3} [0-9]{1,3})*( M[0-9]{1,3} [0-9]{1,3}( L[0-9]{1,3} [0-9]{1,3})*)*$'));
 
+-- Mesmas regras de signatureProblem (src/domain/signature.ts): formato, tamanho,
+-- pontos dentro do quadro 600x200 e extensão mínima de 20 (não aceita um toque).
 -- Interna: sem EXECUTE para a API.
 create or replace function public.is_valid_signature(p_path text)
 returns boolean
-language sql
+language plpgsql
 immutable
 set search_path = public
 as $$
-  select p_path is not null
-    and char_length(p_path) <= 20000
-    and btrim(p_path) = p_path
-    and p_path ~ '^M[0-9]{1,3} [0-9]{1,3}( L[0-9]{1,3} [0-9]{1,3})*( M[0-9]{1,3} [0-9]{1,3}( L[0-9]{1,3} [0-9]{1,3})*)*$';
+declare
+  v_numbers integer[];
+  v_x integer;
+  v_y integer;
+  v_min_x integer := 600;
+  v_max_x integer := 0;
+  v_min_y integer := 200;
+  v_max_y integer := 0;
+begin
+  if p_path is null or char_length(p_path) > 20000 or btrim(p_path) <> p_path
+     or p_path !~ '^M[0-9]{1,3} [0-9]{1,3}( L[0-9]{1,3} [0-9]{1,3})*( M[0-9]{1,3} [0-9]{1,3}( L[0-9]{1,3} [0-9]{1,3})*)*$' then
+    return false;
+  end if;
+  select array_agg(m[1]::integer order by ordinality) into v_numbers
+    from regexp_matches(p_path, '([0-9]+)', 'g') with ordinality as t(m, ordinality);
+  for i in 1 .. coalesce(array_length(v_numbers, 1), 0) / 2 loop
+    v_x := v_numbers[i * 2 - 1];
+    v_y := v_numbers[i * 2];
+    if v_x > 600 or v_y > 200 then return false; end if;
+    v_min_x := least(v_min_x, v_x);
+    v_max_x := greatest(v_max_x, v_x);
+    v_min_y := least(v_min_y, v_y);
+    v_max_y := greatest(v_max_y, v_y);
+  end loop;
+  return greatest(v_max_x - v_min_x, v_max_y - v_min_y) >= 20;
+end;
 $$;
 
 revoke execute on function public.is_valid_signature(text) from public, anon, authenticated;

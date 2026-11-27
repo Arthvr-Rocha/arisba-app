@@ -10,27 +10,13 @@ import {
   sortLines,
   type ReceivingGroup,
 } from "@/domain/receiving-groups";
-import { OFFICIAL_TIME_ZONE, type IsoDateString } from "@/domain/types";
+import type { IsoDateString } from "@/domain/types";
+import { formatBahiaDateTime } from "@/lib/bahia-time";
 import type { LocalReturnReceipt } from "@/lib/offline/db";
-
-const BAHIA_DATE_TIME = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: OFFICIAL_TIME_ZONE,
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
 
 /** Instante ISO → `10/12/2026 10:45` (horário da Bahia). Inválido → `""`. */
 export function formatBahiaInstant(timestamp: string | null | undefined): string {
-  if (!timestamp) return "";
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return "";
-  const parts = BAHIA_DATE_TIME.formatToParts(date);
-  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("day")}/${get("month")}/${get("year")} ${get("hour")}:${get("minute")}`;
+  return formatBahiaDateTime(timestamp) ?? "";
 }
 
 /** Regras de exibição do Comprovante de Devolução (puras, sem React). */

@@ -6,7 +6,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { ReceiptQr, appOrigin } from "@/components/receipt-qr";
 import { SignatureImage } from "@/components/signature";
 import { formatCpfCnpj } from "@/domain/cpf-cnpj";
-import { CONTAMINATED_NOTICE } from "@/domain/receiving-groups";
+import { CONTAMINATED_NOTICE, deliveredByName } from "@/domain/receiving-groups";
 import { FIXED_UNIT } from "@/lib/agenda/fixed-unit";
 import { formatIsoDateBR } from "@/lib/nfe/deadline-view";
 import type { LocalReturnReceipt } from "@/lib/offline/db";
@@ -135,7 +135,11 @@ export function ReturnReceiptSheet({
       {(receipt.delivered_signature || receipt.received_signature) && (
         <div className="receipt-group grid grid-cols-2 gap-4">
           {[
-            { path: receipt.delivered_signature, role: "Devolvido por", name: receipt.carrier_name || receipt.producer_name },
+            {
+              path: receipt.delivered_signature,
+              role: "Devolvido por",
+              name: deliveredByName(receipt.carrier_name, receipt.producer_name),
+            },
             { path: receipt.received_signature, role: "Recebido por", name: receipt.issued_by_name },
           ].map((signature) =>
             signature.path ? (

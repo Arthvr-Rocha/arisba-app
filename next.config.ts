@@ -11,11 +11,22 @@ process.env.ARISBA_BUILD_ID ??=
   process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ?? `local-${Date.now().toString(36)}`;
 const BUILD_ID = process.env.ARISBA_BUILD_ID;
 
+/**
+ * Endereço oficial do app, usado no QR do Comprovante (o fiscal precisa abrir
+ * a produção, nunca um preview ou localhost). Ordem: NEXT_PUBLIC_SITE_URL
+ * (domínio próprio, quando houver) → domínio de produção da Vercel → vazio
+ * (aí o app usa o endereço em que está aberto).
+ */
+const APP_ORIGIN =
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "");
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   generateBuildId: async () => BUILD_ID,
   env: {
     NEXT_PUBLIC_APP_BUILD_ID: BUILD_ID,
+    NEXT_PUBLIC_APP_ORIGIN: APP_ORIGIN,
   },
   async headers() {
     return [

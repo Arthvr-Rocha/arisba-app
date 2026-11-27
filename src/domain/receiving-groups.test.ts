@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   RECEIVING_MESSAGES,
+  deliveredByName,
   describeLine,
   describeTotals,
   formatKg,
@@ -9,6 +10,7 @@ import {
   hasContaminatedWashables,
   lineKey,
   parseKgInput,
+  parseReceivedLines,
   parseUnitsInput,
   receivedLinesSchema,
   sortLines,
@@ -171,5 +173,19 @@ describe("totais e textos", () => {
     expect(formatReceiptNumber(2026, 1)).toBe("ARISBA-2026-000001");
     expect(formatReceiptNumber(2026, 1542)).toBe("ARISBA-2026-001542");
     expect(formatReceiptNumber(2027, 1_234_567)).toBe("ARISBA-2027-1234567");
+  });
+});
+
+describe("dados que vêm do banco e nomes do Talão", () => {
+  it("parseReceivedLines guarda só as linhas válidas", () => {
+    expect(parseReceivedLines([pead1L, { group: "outro", material: "x" }, flexivel, "lixo"])).toEqual([pead1L, flexivel]);
+    expect(parseReceivedLines(null)).toEqual([]);
+    expect(parseReceivedLines({})).toEqual([]);
+  });
+
+  it("Devolvido por: Portador quando informado, senão o Produtor", () => {
+    expect(deliveredByName("  Portador Teste ", "Produtor Teste")).toBe("Portador Teste");
+    expect(deliveredByName("", "Produtor Teste")).toBe("Produtor Teste");
+    expect(deliveredByName(null, null)).toBe("Produtor");
   });
 });

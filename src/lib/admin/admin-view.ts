@@ -1,6 +1,6 @@
 import { totalVolume } from "@/domain/appointments";
 import { BAHIA_MUNICIPALITIES } from "@/domain/bahia-municipalities";
-import { OFFICIAL_TIME_ZONE, type PackagingVolumes } from "@/domain/types";
+import type { PackagingVolumes } from "@/domain/types";
 import { formatTime, normalizeMunicipality } from "@/lib/agenda/agenda-view";
 import { FIXED_UNIT } from "@/lib/agenda/fixed-unit";
 import type { AdminAppointment, AdminEvent, AppointmentStatus } from "./admin-types";
@@ -67,25 +67,7 @@ export function formatPhoneBR(phone: string | null): string | null {
   return phone.trim() || null;
 }
 
-const BAHIA_DATE_TIME = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: OFFICIAL_TIME_ZONE,
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
-/** Carimbo `timestamptz` → `DD/MM/AAAA HH:MM` em America/Bahia. */
-export function formatBahiaDateTime(timestamp: string | null): string | null {
-  if (!timestamp) return null;
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return null;
-  const parts = BAHIA_DATE_TIME.formatToParts(date);
-  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("day")}/${get("month")}/${get("year")} ${get("hour")}:${get("minute")}`;
-}
+export { formatBahiaDateTime } from "@/lib/bahia-time";
 
 /** `08:00:00`–`12:00:00` → `08:00 às 12:00`. */
 export function formatTimeRange(start: string, end: string): string {

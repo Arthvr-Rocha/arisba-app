@@ -23,3 +23,4 @@
 - QR gerado no aparelho com **`qrcode-generator@2.0.4`** (MIT, sem dependências, versão travada). Justificativa (CLAUDE.md §6.4): a correção de erro e as máscaras do QR são delicadas; um gerador próprio arriscaria QR ilegível. O teste decodifica o QR gerado com o ZXing que o projeto já usa no scanner de NF-e.
 - QR e Código de Verificação no cartão da Carteira e na folha/PDF.
 - PGlite 132/132.
+- Após a revisão de código: o QR usa sempre o endereço de produção definido no build (`NEXT_PUBLIC_APP_ORIGIN`), nunca o de um preview ou localhost.

@@ -49,7 +49,7 @@ export interface CheckInInput {
   carrierName: string;
   carrierDocument: string;
   notes: string;
-  /** Assinatura de quem recebeu (funcionário da ARISBA), traço SVG do quadro. */
+  /** Assinatura de quem recebeu (Operador ou Gestor ARISBA logado), traço SVG do quadro. */
   receivedSignature: string;
   /** Assinatura de quem entregou (Produtor ou Portador). */
   deliveredSignature: string;

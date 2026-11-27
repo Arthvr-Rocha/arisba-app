@@ -1,4 +1,4 @@
-import { receivedLineSchema, type ReceivedLine } from "@/domain/receiving-groups";
+import { parseReceivedLines, type ReceivedLine } from "@/domain/receiving-groups";
 
 /**
  * Verificação pública do Comprovante (`/verificar/<código>`, ticket 06).
@@ -34,12 +34,7 @@ export function parseVerification(value: unknown): VerificationResult {
   if (json.found !== true) return NOT_FOUND;
   if (json.status !== "valid" && json.status !== "cancelled") return NOT_FOUND;
 
-  const items = Array.isArray(json.items)
-    ? json.items.flatMap((item) => {
-        const parsed = receivedLineSchema.safeParse(item);
-        return parsed.success ? [parsed.data as ReceivedLine] : [];
-      })
-    : [];
+  const items = parseReceivedLines(json.items);
 
   return {
     kind: "found",

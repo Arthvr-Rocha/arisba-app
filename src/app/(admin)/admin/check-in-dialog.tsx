@@ -11,6 +11,7 @@ import {
   RECEIVING_GROUPS,
   RECEIVING_MESSAGES,
   RECEIVING_VOLUMES,
+  deliveredByName,
   describeLine,
   describeTotals,
   groupTotals,
@@ -376,7 +377,7 @@ export function CheckInDialog({ service, staffName, appointment, online, onDone,
         <fieldset className="flex flex-col gap-4 rounded-lg border-2 border-neutral-300 p-3">
           <legend className="px-1 text-base font-bold text-neutral-950">Assinaturas (como no Talão)</legend>
           <SignaturePad
-            label={`Devolvido por — ${carrierName.trim() || producer?.name || "Produtor"}`}
+            label={`Devolvido por — ${deliveredByName(carrierName, producer?.name)}`}
             onChange={(path) => {
               setDeliveredSignature(path);
               setErrors((current) => ({ ...current, deliveredSignature: undefined }));

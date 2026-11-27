@@ -1,7 +1,7 @@
 # ORCHESTRATOR_HANDOFF.md — Projeto ARISBA Campo Limpo
 
 > **Instrução para o Orquestrador (Carbon / Antigravity):**
-> **Roadmap do MVP (`D01`–`D10`) concluído.** Em andamento: **Fase 2 — Comprovante de Devolução** (`.scratch/comprovante-devolucao/`, tickets `01`–`07`). **Fase 2 (Comprovante de Devolução) implementada: tickets `01` a `08`.** Não há diff ativo. Pendências manuais na seção 5 (migrations `202611270006`/`202611270007` no Supabase real antes do deploy). Pendências manuais na seção 5.
+> **Roadmap do MVP (`D01`–`D10`) concluído.** **Fase 2 — Comprovante de Devolução** (`.scratch/comprovante-devolucao/`) **implementada: tickets `01` a `08`.** Não há diff ativo. Pendências manuais na seção 5 (aplicar `202611270006` e `202611270007` no Supabase real **antes** do deploy).
 > Leia primeiro o `CLAUDE.md` na raiz do projeto e siga estritamente o ciclo de execução por diff (`spec → clarify → plan → implement small diff → test → review → accept/reject → update state`).
 
 ---
@@ -143,11 +143,13 @@ Ciclo fechado por diff:
    - **Assinaturas com o dedo** (decisão da gerente): "Recebido por" (funcionário da ARISBA, cada um com a própria conta) e "Devolvido por" (Produtor ou Portador), no Check-in; ticket 08, antes do 06.
    - **SIP do Sistema Campo Limpo (inpEV):** a gerente lança cada Comprovante no SIP, que gera a nota oficial com QR próprio; **sem integração** no app. A fiscalização aceita a nota do SIP **ou** o Comprovante da ARISBA, então o ticket 06 (QR + `/verificar`) continua.
    - **Verificação pública** (`/verificar/<código>`): única rota de dados sem login; a RPC `verify_return_receipt` é a **única** função aberta a `anon` (teste de schema trava a lista). Nunca devolve CPF/CNPJ, nome completo, telefone, Portador, assinaturas ou o código.
-   - Via do Produtor offline: IndexedDB `v5`, store `return_receipts` (cópia completa da linha, inclusive CPF/CNPJ e Código de Verificação do próprio Produtor); limpa no logout via `OFFLINE_STORES`.
+   - Via do Produtor offline: IndexedDB `v5`, store `return_receipts` (cópia da linha com `items` conferidos pelo schema do domínio, inclusive CPF/CNPJ e Código de Verificação do próprio Produtor — ver exceção no item 9); limpa no logout via `OFFLINE_STORES`.
+   - **QR aponta sempre para a produção:** `NEXT_PUBLIC_APP_ORIGIN` é definido no build (`next.config.ts`): `NEXT_PUBLIC_SITE_URL` (domínio próprio, quando houver) → `VERCEL_PROJECT_PRODUCTION_URL` → endereço aberto. Ao trocar de domínio, preencher `NEXT_PUBLIC_SITE_URL` na Vercel.
+   - Assinatura validada igual no app e no banco (`signatureProblem` e `is_valid_signature`): formato, até 20.000 caracteres, pontos dentro de 600×200 e extensão mínima 20.
 9. **CPF/CNPJ do Produtor (Fase 2 · ticket 02, D-14):**
    - `profiles.cpf_cnpj` só dígitos (11 ou 14, check `profiles_cpf_cnpj_format`); dígitos verificadores conferidos no app (`src/domain/cpf-cnpj.ts`), nunca só no cliente para a regra de agendar: `appointments_insert_own` exige CPF/CNPJ no perfil (só INSERT; Agendamentos antigos continuam válidos).
    - Onboarding **não** pede CPF/CNPJ; pedido no primeiro Agendamento e editável em **Meus dados** (`/perfil`, só online).
-   - O número do CPF/CNPJ **não** vai para o IndexedDB: a agenda guarda só a meta `profile_has_cpf_cnpj` (booleano).
+   - A **agenda** não guarda o número do CPF/CNPJ no IndexedDB: só a meta `profile_has_cpf_cnpj` (booleano). **Exceção decidida (27/11/2026):** a via do Produtor do Comprovante de Devolução (store `return_receipts`) traz o CPF/CNPJ do **próprio** Produtor, porque ele faz parte do documento que precisa abrir sem internet para a fiscalização; é apagada no logout como o resto.
    - Nunca aparece em `/verificar` (ticket 06).
 
 ---
@@ -155,6 +157,7 @@ Ciclo fechado por diff:
 ## 5. Pendências Rastreadas & Tech Debt
 
 ### Checklist de Pré-produção / Validação Manual
+- [ ] **Assinaturas e verificação (tickets 08 e 06) no Supabase real:** aplicar `202611270006_receipt_signatures.sql` e `202611270007_verify_return_receipt.sql` **antes** de publicar o código novo (a RPC de Check-in muda de 5 para 7 parâmetros: app novo com banco velho, ou o contrário, quebra o Check-in). Depois: fazer um Check-in com as duas assinaturas, abrir o Comprovante na Carteira e ler o QR com a câmera de outro celular; conferir com a chave anon que `/verificar` não mostra CPF/CNPJ, nome, telefone nem Portador.
 - [x] **Kg em todos os grupos no Supabase real:** `202611270005_receipt_items_kg.sql` aplicada em 27/11/2026 e conferida (aceita kg nas laváveis; validação segue sem EXECUTE para a API).
 - [ ] **Comprovante (Fase 2 · tickets 03 e 04) no Supabase real:** `202611270004_return_receipts.sql` aplicada em 27/11/2026 e conferida. Falta conferir com duas abas/aparelhos: **dois Check-ins simultâneos do mesmo Agendamento geram um só Comprovante** (o segundo recebe "já teve Check-in por… em…"); Produtor não lê Comprovante alheio nem chama a RPC.
 - [ ] **Talão:** confirmar com a gerente se as colunas sem título de "Laváveis contaminadas" são volume (se forem, migration + domínio novos antes do primeiro Comprovante real).
