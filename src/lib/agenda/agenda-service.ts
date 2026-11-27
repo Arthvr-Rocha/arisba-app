@@ -1,4 +1,5 @@
 import { checkAppointmentDate, type AppointmentDateFailure } from "@/domain/appointments";
+import { CPF_CNPJ_MESSAGES, parseCpfCnpj, type CpfCnpjKind } from "@/domain/cpf-cnpj";
 import { todayInBahia } from "@/domain/deadlines";
 import { createAppointmentSchema, type CreateAppointmentInput } from "@/domain/schemas";
 import type { Tables } from "@/lib/database.types";
@@ -22,6 +23,8 @@ export const AGENDA_MESSAGES = {
   duplicate: "Você já tem um agendamento ativo neste recebimento.",
   alreadyChanged: "Este agendamento não pode mais ser cancelado (já foi entregue ou cancelado).",
   generic: "Não foi possível concluir agora. Tente novamente em instantes.",
+  cpfCnpjRequired: "Para agendar, informe seu CPF ou CNPJ (o mesmo da nota fiscal). Só é pedido uma vez.",
+  cpfCnpjNotSaved: "Não foi possível salvar seu CPF/CNPJ agora. Tente novamente em instantes.",
 } as const;
 
 const DATE_MESSAGES: Record<AppointmentDateFailure, string> = {
@@ -32,8 +35,16 @@ const DATE_MESSAGES: Record<AppointmentDateFailure, string> = {
 };
 
 const PROFILE_MUNICIPALITY_META_KEY = "profile_municipality";
+/** Só o "já tem / não tem": o número do CPF/CNPJ não fica guardado no aparelho. */
+const PROFILE_HAS_CPF_CNPJ_META_KEY = "profile_has_cpf_cnpj";
 
-export type AppointmentFormField = "destination" | "scheduledDate" | "volumes" | "notes";
+export type AppointmentFormField = "destination" | "scheduledDate" | "volumes" | "notes" | "cpfCnpj";
+
+/** CPF/CNPJ digitado no formulário, com a opção escolhida (CPF ou CNPJ). */
+export interface CpfCnpjInput {
+  kind: CpfCnpjKind;
+  value: string;
+}
 
 export type AgendaActionResult<T> =
   | { ok: true; data: T }
@@ -76,18 +87,21 @@ export class AgendaService {
     return this.options.fixedUnit ?? FIXED_UNIT;
   }
 
-  /** Baixa RIs futuros, agendamentos e município do perfil; mantém o cache se falhar. */
+  /** Baixa RIs futuros, agendamentos e dados do perfil; mantém o cache se falhar. */
   async refresh(userId: string): Promise<RefreshReport> {
-    const [events, appointments, municipality] = await Promise.all([
+    const [events, appointments, profile] = await Promise.all([
       this.repository.listUpcomingEvents(this.today()),
       this.repository.listMyAppointments(userId),
-      this.repository.getMyMunicipality(userId),
+      this.repository.getMyProfile(userId),
     ]);
     if (events.ok) await replaceCachedReceivingEvents(events.data);
     if (appointments.ok) await replaceLocalAppointments(userId, appointments.data);
-    if (municipality.ok && municipality.data) await setMeta(PROFILE_MUNICIPALITY_META_KEY, municipality.data);
+    if (profile.ok) {
+      if (profile.data.municipality) await setMeta(PROFILE_MUNICIPALITY_META_KEY, profile.data.municipality);
+      await setMeta(PROFILE_HAS_CPF_CNPJ_META_KEY, profile.data.hasCpfCnpj);
+    }
 
-    const results = [events, appointments, municipality];
+    const results = [events, appointments, profile];
     return {
       ok: results.every((result) => result.ok),
       offline: results.some((result) => !result.ok && result.kind === "retryable"),
@@ -111,7 +125,33 @@ export class AgendaService {
     return (await getMeta<string>(PROFILE_MUNICIPALITY_META_KEY).catch(() => undefined)) ?? null;
   }
 
-  async createAppointment(userId: string, input: CreateAppointmentInput): Promise<AgendaActionResult<LocalAppointment>> {
+  /** O formulário pede CPF/CNPJ? Sem informação (nunca sincronizou), pede. */
+  async needsCpfCnpj(): Promise<boolean> {
+    return (await getMeta<boolean>(PROFILE_HAS_CPF_CNPJ_META_KEY).catch(() => undefined)) !== true;
+  }
+
+  /**
+   * Agenda. Se o perfil ainda não tem CPF/CNPJ, `cpfCnpj` é obrigatório: é
+   * conferido offline, salvo no perfil e só então o agendamento é enviado.
+   */
+  async createAppointment(
+    userId: string,
+    input: CreateAppointmentInput,
+    cpfCnpj?: CpfCnpjInput,
+  ): Promise<AgendaActionResult<LocalAppointment>> {
+    const typedCpfCnpj = cpfCnpj?.value.trim() ?? "";
+    let cpfCnpjDigits: string | null = null;
+    if (cpfCnpj && typedCpfCnpj !== "") {
+      const parsedCpfCnpj = parseCpfCnpj(typedCpfCnpj, cpfCnpj.kind);
+      if (!parsedCpfCnpj.ok) {
+        const message = CPF_CNPJ_MESSAGES[parsedCpfCnpj.reason];
+        return fail(message, { cpfCnpj: message });
+      }
+      cpfCnpjDigits = parsedCpfCnpj.digits;
+    } else if (await this.needsCpfCnpj()) {
+      return fail(AGENDA_MESSAGES.cpfCnpjRequired, { cpfCnpj: CPF_CNPJ_MESSAGES.empty });
+    }
+
     const parsed = createAppointmentSchema.safeParse(input);
     if (!parsed.success) {
       const fieldErrors: Partial<Record<AppointmentFormField, string>> = {};
@@ -150,6 +190,15 @@ export class AgendaService {
       return fail(message, { scheduledDate: message });
     }
 
+    if (cpfCnpjDigits) {
+      const saved = await this.repository.saveMyCpfCnpj(userId, cpfCnpjDigits);
+      if (!saved.ok) {
+        return fail(saved.kind === "retryable" ? AGENDA_MESSAGES.offline : AGENDA_MESSAGES.cpfCnpjNotSaved);
+      }
+      if (!saved.data) return fail(AGENDA_MESSAGES.cpfCnpjNotSaved);
+      await setMeta(PROFILE_HAS_CPF_CNPJ_META_KEY, true);
+    }
+
     const result = await this.repository.insertAppointment({
       id: crypto.randomUUID(),
       user_id: userId,
@@ -164,7 +213,15 @@ export class AgendaService {
 
     if (!result.ok) {
       if (result.kind === "retryable") return fail(AGENDA_MESSAGES.offline);
-      if (result.kind === "rejected") return fail(AGENDA_MESSAGES.unavailable, { destination: AGENDA_MESSAGES.unavailable });
+      if (result.kind === "rejected") {
+        // O banco também recusa sem CPF/CNPJ no perfil (ex.: apagado em outro aparelho).
+        const profile = await this.repository.getMyProfile(userId);
+        if (profile.ok && !profile.data.hasCpfCnpj) {
+          await setMeta(PROFILE_HAS_CPF_CNPJ_META_KEY, false);
+          return fail(AGENDA_MESSAGES.cpfCnpjRequired, { cpfCnpj: CPF_CNPJ_MESSAGES.empty });
+        }
+        return fail(AGENDA_MESSAGES.unavailable, { destination: AGENDA_MESSAGES.unavailable });
+      }
       return fail(AGENDA_MESSAGES.generic);
     }
 

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Tables } from "@/lib/database.types";
 import { clearOfflineDb, getLocalAppointment, type LocalAppointment } from "@/lib/offline/db";
 import type { RemoteFailureKind, RemoteResult } from "@/lib/offline/nfe-repository";
-import type { AgendaRemoteRepository, AppointmentInsertPayload } from "./agenda-repository";
+import type { AgendaProfile, AgendaRemoteRepository, AppointmentInsertPayload } from "./agenda-repository";
 import { AGENDA_MESSAGES, AgendaService } from "./agenda-service";
 import type { FixedUnitInfo } from "./fixed-unit";
 
@@ -38,8 +38,11 @@ class FakeAgendaRemote implements AgendaRemoteRepository {
   events: Tables<"receiving_events">[] = [event()];
   appointments = new Map<string, LocalAppointment>();
   municipality: string | null = "Itabuna";
+  /** CPF de teste gerado pela regra (não é de ninguém). */
+  cpfCnpj: string | null = "52998224725";
   failure: RemoteFailureKind | null = null;
   inserts: AppointmentInsertPayload[] = [];
+  savedCpfCnpj: string[] = [];
 
   private fail(): { ok: false; kind: RemoteFailureKind; message: string } | null {
     return this.failure ? { ok: false, kind: this.failure, message: this.failure } : null;
@@ -58,7 +61,11 @@ class FakeAgendaRemote implements AgendaRemoteRepository {
     const failure = this.fail();
     if (failure) return failure;
     const ev = this.events.find((e) => e.id === payload.receiving_event_id) ?? null;
-    if (payload.destination_type === "receiving_event" && (!ev?.is_active || ev.event_date !== payload.scheduled_date)) {
+    // Policy appointments_insert_own: exige CPF/CNPJ no perfil e RI ativo na data.
+    if (
+      this.cpfCnpj === null ||
+      (payload.destination_type === "receiving_event" && (!ev?.is_active || ev.event_date !== payload.scheduled_date))
+    ) {
       return { ok: false, kind: "rejected", message: "new row violates row-level security policy" };
     }
     const row: LocalAppointment = {
@@ -101,8 +108,16 @@ class FakeAgendaRemote implements AgendaRemoteRepository {
     return { ok: true, data: updated };
   }
 
-  async getMyMunicipality(): Promise<RemoteResult<string | null>> {
-    return this.fail() ?? { ok: true, data: this.municipality };
+  async getMyProfile(): Promise<RemoteResult<AgendaProfile>> {
+    return this.fail() ?? { ok: true, data: { municipality: this.municipality, hasCpfCnpj: this.cpfCnpj !== null } };
+  }
+
+  async saveMyCpfCnpj(_userId: string, digits: string): Promise<RemoteResult<boolean>> {
+    const failure = this.fail();
+    if (failure) return failure;
+    this.savedCpfCnpj.push(digits);
+    this.cpfCnpj = digits;
+    return { ok: true, data: true };
   }
 }
 
@@ -236,6 +251,87 @@ describe("createAppointment", () => {
       volumes: VOLUMES,
     });
     expect(saturday).toMatchObject({ ok: false, fieldErrors: { scheduledDate: expect.stringMatching(/Unidade Fixa/) } });
+  });
+});
+
+describe("CPF/CNPJ no primeiro Agendamento", () => {
+  beforeEach(async () => {
+    remote.cpfCnpj = null;
+    await service.refresh(USER);
+  });
+
+  it("perfil sem CPF/CNPJ: pede o campo e não chama o servidor", async () => {
+    expect(await service.needsCpfCnpj()).toBe(true);
+    const result = await service.createAppointment(USER, eventInput());
+    expect(result).toMatchObject({
+      ok: false,
+      message: AGENDA_MESSAGES.cpfCnpjRequired,
+      fieldErrors: { cpfCnpj: expect.any(String) },
+    });
+    expect(remote.inserts).toEqual([]);
+    expect(remote.savedCpfCnpj).toEqual([]);
+  });
+
+  it("dígito errado: mensagem clara, offline, nada enviado", async () => {
+    const result = await service.createAppointment(USER, eventInput(), { kind: "cpf", value: "529.982.247-24" });
+    expect(result).toMatchObject({ ok: false, fieldErrors: { cpfCnpj: expect.stringMatching(/algum número está errado/) } });
+    expect(remote.savedCpfCnpj).toEqual([]);
+    expect(remote.inserts).toEqual([]);
+  });
+
+  it("com máscara: salva só os dígitos no perfil, agenda e não pede de novo", async () => {
+    const first = await service.createAppointment(USER, eventInput(), { kind: "cpf", value: "529.982.247-25" });
+    expect(first.ok).toBe(true);
+    expect(remote.savedCpfCnpj).toEqual(["52998224725"]);
+    expect(await service.needsCpfCnpj()).toBe(false);
+
+    const second = await service.createAppointment(USER, {
+      destination: { type: "fixed_unit" },
+      scheduledDate: TODAY,
+      volumes: VOLUMES,
+    });
+    expect(second.ok).toBe(true);
+    expect(remote.savedCpfCnpj).toHaveLength(1);
+  });
+
+  it("CNPJ também vale", async () => {
+    expect((await service.createAppointment(USER, eventInput(), { kind: "cnpj", value: "11.222.333/0001-81" })).ok).toBe(true);
+    expect(remote.savedCpfCnpj).toEqual(["11222333000181"]);
+  });
+
+  it("formulário inválido não salva o CPF/CNPJ antes da hora", async () => {
+    const result = await service.createAppointment(USER, eventInput({ scheduledDate: "2026-12-11" }), { kind: "cpf", value: "52998224725" });
+    expect(result).toMatchObject({ ok: false, fieldErrors: { scheduledDate: expect.any(String) } });
+    expect(remote.savedCpfCnpj).toEqual([]);
+  });
+
+  it("sem rede ao salvar o CPF/CNPJ: mensagem de conexão e nada agendado", async () => {
+    remote.failure = "retryable";
+    const result = await service.createAppointment(USER, eventInput(), { kind: "cpf", value: "52998224725" });
+    expect(result).toMatchObject({ ok: false, message: AGENDA_MESSAGES.offline });
+    expect(remote.inserts).toEqual([]);
+  });
+
+  it("aparelho achava que tinha CPF/CNPJ, mas o banco recusou: volta a pedir", async () => {
+    remote.cpfCnpj = "52998224725";
+    await service.refresh(USER);
+    expect(await service.needsCpfCnpj()).toBe(false);
+
+    remote.cpfCnpj = null; // apagado em outro aparelho
+    const result = await service.createAppointment(USER, eventInput());
+    expect(result).toMatchObject({ ok: false, message: AGENDA_MESSAGES.cpfCnpjRequired, fieldErrors: { cpfCnpj: expect.any(String) } });
+    expect(await service.needsCpfCnpj()).toBe(true);
+  });
+
+  it("opção escolhida manda no tamanho: CNPJ digitado com CPF marcado é recusado", async () => {
+    const result = await service.createAppointment(USER, eventInput(), { kind: "cpf", value: "11.222.333/0001-81" });
+    expect(result).toMatchObject({ ok: false, fieldErrors: { cpfCnpj: expect.stringMatching(/escolha CNPJ/) } });
+    expect(remote.savedCpfCnpj).toEqual([]);
+  });
+
+  it("nunca sincronizou o perfil: pede por segurança", async () => {
+    await clearOfflineDb();
+    expect(await service.needsCpfCnpj()).toBe(true);
   });
 });
 

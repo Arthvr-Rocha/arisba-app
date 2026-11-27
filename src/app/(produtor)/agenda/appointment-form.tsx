@@ -3,10 +3,12 @@
 import { useState, type FormEvent } from "react";
 import { PackagingIcon } from "@/components/packaging-icon";
 import { totalVolume } from "@/domain/appointments";
+import { CpfCnpjField } from "@/components/cpf-cnpj-field";
+import { readCpfCnpjKind } from "@/domain/cpf-cnpj";
 import type { CreateAppointmentInput } from "@/domain/schemas";
 import type { PackagingCategory, PackagingVolumes } from "@/domain/types";
 import { formatTime, formatWeekdayDate } from "@/lib/agenda/agenda-view";
-import type { AgendaActionResult, AppointmentFormField } from "@/lib/agenda/agenda-service";
+import type { AgendaActionResult, AppointmentFormField, CpfCnpjInput } from "@/lib/agenda/agenda-service";
 import type { Tables } from "@/lib/database.types";
 import type { LocalAppointment } from "@/lib/offline/db";
 import { useOnlineStatus } from "@/lib/offline/use-online-status";
@@ -48,13 +50,15 @@ function clamp(value: number): number {
 interface AppointmentFormProps {
   target: AppointmentTarget;
   today: string;
-  onSubmit: (input: CreateAppointmentInput) => Promise<AgendaActionResult<LocalAppointment>>;
+  /** Perfil sem CPF/CNPJ: pede o campo (só no primeiro agendamento). */
+  askCpfCnpj: boolean;
+  onSubmit: (input: CreateAppointmentInput, cpfCnpj?: CpfCnpjInput) => Promise<AgendaActionResult<LocalAppointment>>;
   onDone: (appointment: LocalAppointment) => void;
   onCancel: () => void;
 }
 
 /** Agendamento de entrega: volumes por categoria + data (fixa no RI, escolhida na Unidade Fixa). */
-export function AppointmentForm({ target, today, onSubmit, onDone, onCancel }: AppointmentFormProps) {
+export function AppointmentForm({ target, today, askCpfCnpj, onSubmit, onDone, onCancel }: AppointmentFormProps) {
   const online = useOnlineStatus();
   const [volumes, setVolumes] = useState<PackagingVolumes>({ lavaveis: 0, nao_lavaveis: 0, tampas_secundarias: 0 });
   const [errors, setErrors] = useState<Partial<Record<AppointmentFormField, string>>>({});
@@ -84,7 +88,11 @@ export function AppointmentForm({ target, today, onSubmit, onDone, onCancel }: A
     setSaving(true);
     setMessage(null);
     try {
-      const result = await onSubmit(input);
+      const cpfCnpj: CpfCnpjInput | undefined =
+        askCpfCnpj || errors.cpfCnpj
+          ? { kind: readCpfCnpjKind(form.get("cpfCnpjKind")), value: String(form.get("cpfCnpj") ?? "") }
+          : undefined;
+      const result = await onSubmit(input, cpfCnpj);
       if (result.ok) {
         onDone(result.data);
         return;
@@ -194,6 +202,17 @@ export function AppointmentForm({ target, today, onSubmit, onDone, onCancel }: A
           {errors.volumes && <p className="text-sm font-semibold text-red-800">{errors.volumes}</p>}
         </fieldset>
 
+        {(askCpfCnpj || errors.cpfCnpj) && (
+          <div className="rounded-lg border-2 border-green-800 bg-green-50 p-3">
+            <CpfCnpjField
+              defaultKind="cpf"
+              legend="Seu CPF ou CNPJ"
+              hint="O mesmo da nota fiscal. Vai no seu comprovante de devolução. Só pedimos uma vez; depois dá para corrigir em Meus dados."
+              error={errors.cpfCnpj}
+            />
+          </div>
+        )}
+
         <label className="flex flex-col gap-1 text-base font-semibold text-neutral-950">
           Observação (opcional)
           <textarea name="notes" maxLength={500} rows={2} className={`${inputClass} py-2`} />
@@ -204,7 +223,7 @@ export function AppointmentForm({ target, today, onSubmit, onDone, onCancel }: A
             Sem internet: o agendamento precisa de conexão para confirmar a vaga.
           </p>
         )}
-        {message && (
+        {message && !Object.values(errors).includes(message) && (
           <p role="alert" className="rounded-lg border-2 border-red-700 bg-red-50 p-3 text-base text-red-900">
             {message}
           </p>

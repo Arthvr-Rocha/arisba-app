@@ -32,6 +32,7 @@ export default async function OnboardingPage() {
           municipality: profile?.municipality ?? "",
           propertyName: extra?.property_name ?? "",
           phone: extra?.phone ?? "",
+          cpfCnpj: "",
         }}
       />
     </main>

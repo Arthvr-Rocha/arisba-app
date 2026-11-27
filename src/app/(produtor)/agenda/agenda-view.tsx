@@ -80,6 +80,7 @@ export function AgendaView() {
       <AppointmentForm
         target={target}
         today={state.today}
+        askCpfCnpj={state.needsCpfCnpj}
         onSubmit={createAppointment}
         onDone={() => {
           setTarget(null);

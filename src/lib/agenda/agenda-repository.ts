@@ -23,7 +23,15 @@ export interface AgendaRemoteRepository {
   insertAppointment(payload: AppointmentInsertPayload): Promise<RemoteResult<LocalAppointment>>;
   /** `null` quando nenhuma linha mudou (já cancelado/entregue ou bloqueado pelo RLS). */
   cancelAppointment(id: string): Promise<RemoteResult<LocalAppointment | null>>;
-  getMyMunicipality(userId: string): Promise<RemoteResult<string | null>>;
+  /** Município e se o perfil já tem CPF/CNPJ (o número não precisa vir para a agenda). */
+  getMyProfile(userId: string): Promise<RemoteResult<AgendaProfile>>;
+  /** Grava o CPF/CNPJ (só dígitos) no próprio perfil. `false` = nenhuma linha mudou (RLS/sessão). */
+  saveMyCpfCnpj(userId: string, digits: string): Promise<RemoteResult<boolean>>;
+}
+
+export interface AgendaProfile {
+  municipality: string | null;
+  hasCpfCnpj: boolean;
 }
 
 const EVENT_COLUMNS = "municipality, location_name, address, event_date, start_time, end_time";
@@ -101,12 +109,26 @@ export function createSupabaseAgendaRepository(supabase: SupabaseClient<Database
       }
     },
 
-    async getMyMunicipality(userId) {
+    async getMyProfile(userId) {
       try {
-        const { data, error } = await supabase.from("profiles").select("municipality").eq("id", userId).maybeSingle();
+        const { data, error } = await supabase
+          .from("profiles")
+          .select("municipality, cpf_cnpj")
+          .eq("id", userId)
+          .maybeSingle();
         if (error) return failure(error);
         const municipality = data?.municipality?.trim();
-        return { ok: true, data: municipality ? municipality : null };
+        return { ok: true, data: { municipality: municipality ? municipality : null, hasCpfCnpj: Boolean(data?.cpf_cnpj) } };
+      } catch (error) {
+        return failure(error);
+      }
+    },
+
+    async saveMyCpfCnpj(userId, digits) {
+      try {
+        const { data, error } = await supabase.from("profiles").update({ cpf_cnpj: digits }).eq("id", userId).select("id");
+        if (error) return failure(error);
+        return { ok: true, data: (data ?? []).length > 0 };
       } catch (error) {
         return failure(error);
       }

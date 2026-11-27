@@ -77,7 +77,7 @@ function effectivePoliciesOn(table: string, command?: string): Policy[] {
 const createdTables = allMatches(/create table public\.(\w+)/g).map((m) => m[1]);
 
 describe("migrations: arquivos", () => {
-  it("existem as migrations (D03, GRANTs, D09, papel Operador) em ordem", () => {
+  it("existem as migrations (D03, GRANTs, D09, papel Operador, CPF/CNPJ) em ordem", () => {
     expect(migrationFiles).toEqual([
       "202611240001_initial_schema.sql",
       "202611240002_rls_and_storage.sql",
@@ -85,6 +85,7 @@ describe("migrations: arquivos", () => {
       "202611250002_upsert_push_subscription.sql",
       "202611270001_add_arisba_operator_role.sql",
       "202611270002_arisba_staff_policies.sql",
+      "202611270003_profile_cpf_cnpj.sql",
     ]);
   });
 
@@ -121,9 +122,11 @@ describe("migrations: GRANTs explícitos", () => {
     expect(grantsFor("authenticated").get(table)).toBeTruthy();
   });
 
-  it("profiles: authenticated só atualiza campos do onboarding (nunca role/id)", () => {
+  it("profiles: authenticated só atualiza campos do onboarding e o CPF/CNPJ (nunca role/id)", () => {
     const profileGrants = grantsFor("authenticated").get("profiles") ?? "";
     expect(profileGrants).toContain("update (name, municipality, property_name, phone)");
+    expect(profileGrants).toContain("update (cpf_cnpj)");
+    expect(profileGrants).not.toMatch(/update \([^)]*\b(role|id)\b/);
     expect(profileGrants).not.toMatch(/update\s*(,|$)/);
     expect(profileGrants).not.toMatch(/\b(insert|delete|all)\b/);
   });
@@ -164,6 +167,13 @@ describe("migrations: tabelas e tipos", () => {
       return m[1] ?? "";
     });
     expect([...created, ...added]).toEqual([...values]);
+  });
+
+  it("profiles.cpf_cnpj: opcional, só dígitos, 11 (CPF) ou 14 (CNPJ)", () => {
+    expect(sql).toContain("alter table public.profiles add column cpf_cnpj text,");
+    expect(sql).toContain(
+      "add constraint profiles_cpf_cnpj_format check (cpf_cnpj is null or cpf_cnpj ~ '^([0-9]{11}|[0-9]{14})$')",
+    );
   });
 
   it("due_date é coluna gerada emission_date + 365", () => {
@@ -251,6 +261,23 @@ describe("migrations: RLS", () => {
   it("nenhuma policy efetiva dá escrita ao Operador fora de appointments", () => {
     const staffWrites = effectivePolicies.filter((p) => p.command !== "select" && p.body.includes("is_arisba_staff"));
     expect(staffWrites.map((p) => `${p.table}.${p.name}`)).toEqual(["public.appointments.appointments_update_staff"]);
+  });
+
+  it("appointments: INSERT do Produtor exige CPF/CNPJ no próprio perfil (e mantém as regras do D03)", () => {
+    const inserts = effectivePoliciesOn("appointments", "insert");
+    expect(inserts.map((p) => p.name)).toEqual(["appointments_insert_own"]);
+    const body = inserts[0]?.body ?? "";
+    expect(body).toContain(
+      "exists ( select 1 from public.profiles p where p.id = (select auth.uid()) and p.cpf_cnpj is not null )",
+    );
+    expect(body).toContain("user_id = (select auth.uid())");
+    expect(body).toContain("and status = 'scheduled'");
+    expect(body).toContain("and checked_in_at is null and checked_in_by is null");
+    expect(body).toContain("and e.is_active and e.event_date = appointments.scheduled_date");
+    // A regra é só para Agendamento novo: nenhuma policy de UPDATE/SELECT olha o CPF/CNPJ.
+    expect(effectivePoliciesOn("appointments").filter((p) => p.body.includes("cpf_cnpj")).map((p) => p.name)).toEqual([
+      "appointments_insert_own",
+    ]);
   });
 
   it("produtor só atualiza agendamento de 'scheduled' para 'cancelled'", () => {

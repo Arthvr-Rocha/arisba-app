@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CreateAppointmentInput } from "@/domain/schemas";
 import { createSupabaseAgendaRepository } from "@/lib/agenda/agenda-repository";
-import { AgendaService, type AgendaActionResult } from "@/lib/agenda/agenda-service";
+import { AgendaService, type AgendaActionResult, type CpfCnpjInput } from "@/lib/agenda/agenda-service";
 import type { Tables } from "@/lib/database.types";
 import type { LocalAppointment } from "@/lib/offline/db";
 import { resolveOfflineUserId } from "@/lib/offline/session-user";
@@ -17,6 +17,8 @@ export interface AgendaState {
   events: Tables<"receiving_events">[];
   appointments: LocalAppointment[];
   preferredMunicipality: string | null;
+  /** Perfil ainda sem CPF/CNPJ: o formulário de agendamento pede o campo. */
+  needsCpfCnpj: boolean;
   refreshing: boolean;
   /** Última atualização não alcançou o servidor: mostrando dados salvos. */
   showingCached: boolean;
@@ -30,6 +32,7 @@ export function useAgenda() {
     events: [],
     appointments: [],
     preferredMunicipality: null,
+    needsCpfCnpj: false,
     refreshing: false,
     showingCached: false,
   });
@@ -38,10 +41,11 @@ export function useAgenda() {
   const reload = useCallback(async () => {
     const context = contextRef.current;
     if (!context) return;
-    const [events, appointments, preferredMunicipality] = await Promise.all([
+    const [events, appointments, preferredMunicipality, needsCpfCnpj] = await Promise.all([
       context.service.listUpcomingEvents(),
       context.service.listMyAppointments(context.userId),
       context.service.preferredMunicipality(),
+      context.service.needsCpfCnpj(),
     ]);
     setState((current) => ({
       ...current,
@@ -50,6 +54,7 @@ export function useAgenda() {
       events,
       appointments,
       preferredMunicipality,
+      needsCpfCnpj,
     }));
   }, []);
 
@@ -108,10 +113,10 @@ export function useAgenda() {
   }, [reload, refresh]);
 
   const createAppointment = useCallback(
-    async (input: CreateAppointmentInput): Promise<AgendaActionResult<LocalAppointment>> => {
+    async (input: CreateAppointmentInput, cpfCnpj?: CpfCnpjInput): Promise<AgendaActionResult<LocalAppointment>> => {
       const context = contextRef.current;
       if (!context) return { ok: false, message: "Entre novamente para agendar.", fieldErrors: {} };
-      const result = await context.service.createAppointment(context.userId, input);
+      const result = await context.service.createAppointment(context.userId, input, cpfCnpj);
       await reload();
       return result;
     },

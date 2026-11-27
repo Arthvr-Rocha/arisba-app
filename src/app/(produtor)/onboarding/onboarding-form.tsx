@@ -1,7 +1,9 @@
 "use client";
 
 import { useActionState } from "react";
-import { saveProducerProfile, type OnboardingField, type OnboardingState } from "./actions";
+import { CpfCnpjField } from "@/components/cpf-cnpj-field";
+import { cpfCnpjKindOf } from "@/domain/cpf-cnpj";
+import { saveProducerProfile, type OnboardingField, type OnboardingState, type ProfileFormMode } from "./actions";
 import { SOUTH_BAHIA_MUNICIPALITIES } from "./municipalities";
 
 const inputClass =
@@ -44,7 +46,13 @@ function Field({ field, label, hint, state, inputProps }: FieldProps) {
   );
 }
 
-export function OnboardingForm({ initialValues }: { initialValues: OnboardingState["values"] }) {
+export function OnboardingForm({
+  initialValues,
+  mode = "onboarding",
+}: {
+  initialValues: OnboardingState["values"];
+  mode?: ProfileFormMode;
+}) {
   const [state, formAction, pending] = useActionState(saveProducerProfile, {
     message: null,
     fieldErrors: {},
@@ -53,6 +61,7 @@ export function OnboardingForm({ initialValues }: { initialValues: OnboardingSta
 
   return (
     <form action={formAction} noValidate className="flex flex-col gap-4">
+      <input type="hidden" name="mode" value={mode} />
       <Field
         field="name"
         label="Nome completo"
@@ -84,8 +93,21 @@ export function OnboardingForm({ initialValues }: { initialValues: OnboardingSta
         state={state}
         inputProps={{ type: "tel", inputMode: "tel", autoComplete: "tel" }}
       />
+      {mode === "profile" && (
+        <CpfCnpjField
+          defaultKind={cpfCnpjKindOf(initialValues.cpfCnpj)}
+          defaultValue={initialValues.cpfCnpj}
+          hint="O mesmo da nota fiscal. Vai no comprovante de devolução e é pedido para agendar. Deixe em branco para apagar."
+          error={state.fieldErrors.cpfCnpj}
+        />
+      )}
 
       <div aria-live="polite">
+        {state.saved && (
+          <p role="status" className="rounded-lg border-2 border-green-800 bg-green-50 p-3 text-base text-green-950">
+            Dados salvos.
+          </p>
+        )}
         {state.message && (
           <p role="alert" className="rounded-lg border-2 border-red-700 bg-red-50 p-3 text-base text-red-900">
             {state.message}
@@ -98,7 +120,7 @@ export function OnboardingForm({ initialValues }: { initialValues: OnboardingSta
         disabled={pending}
         className="min-h-12 w-full rounded-lg bg-green-800 px-4 text-lg font-semibold text-white hover:bg-green-900 focus:outline-none focus:ring-4 focus:ring-green-800/40 disabled:opacity-60"
       >
-        {pending ? "Salvando…" : "Salvar e continuar"}
+        {pending ? "Salvando…" : mode === "profile" ? "Salvar alterações" : "Salvar e continuar"}
       </button>
     </form>
   );

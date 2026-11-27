@@ -87,6 +87,7 @@ describe("resolveAuthRedirect", () => {
     ["/prazos", "/login?next=%2Fprazos", "/onboarding", null, "/admin", "/admin"],
     ["/agenda", "/login?next=%2Fagenda", "/onboarding", null, "/admin", "/admin"],
     ["/comprovantes", "/login?next=%2Fcomprovantes", "/onboarding", null, "/admin", "/admin"],
+    ["/perfil", "/login?next=%2Fperfil", "/onboarding", null, "/admin", "/admin"],
     ["/admin", "/login?next=%2Fadmin", "/onboarding", "/inicio", null, null],
     ["/admin/ris", "/login?next=%2Fadmin%2Fris", "/onboarding", "/inicio", null, null],
     ["/guia/extra", "/login?next=%2Fguia%2Fextra", "/onboarding", null, "/admin", "/admin"],

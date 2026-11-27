@@ -54,7 +54,12 @@ export default async function InicioPage() {
         <header className="flex flex-col gap-1">
           <BrandLogo size="md" eager className="mb-2" />
           <h1 className="text-3xl font-bold text-neutral-950">Olá, {firstName}!</h1>
-          <p className="text-base text-neutral-800">Município: {profile?.municipality}</p>
+          <p className="text-base text-neutral-800">
+            Município: {profile?.municipality} ·{" "}
+            <Link href="/perfil" className="font-semibold text-green-900 underline">
+              Meus dados
+            </Link>
+          </p>
         </header>
 
         <DeadlineAlertBanner />

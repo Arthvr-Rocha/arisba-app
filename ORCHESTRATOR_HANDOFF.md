@@ -1,7 +1,7 @@
 # ORCHESTRATOR_HANDOFF.md — Projeto ARISBA Campo Limpo
 
 > **Instrução para o Orquestrador (Carbon / Antigravity):**
-> **Roadmap do MVP (`D01`–`D10`) concluído.** Em andamento: **Fase 2 — Comprovante de Devolução** (`.scratch/comprovante-devolucao/`, tickets `01`–`07`). Ticket `01` aceito; não há diff ativo. Próximo: ticket `02` (CPF/CNPJ no Agendamento). Pendências manuais na seção 5.
+> **Roadmap do MVP (`D01`–`D10`) concluído.** Em andamento: **Fase 2 — Comprovante de Devolução** (`.scratch/comprovante-devolucao/`, tickets `01`–`07`). Tickets `01` e `02` aceitos (mais a troca do CSV pela planilha .xlsx); não há diff ativo. Próximo: ticket `03` (Check-in por Grupos de Recebimento emite o Comprovante). Pendências manuais na seção 5.
 > Leia primeiro o `CLAUDE.md` na raiz do projeto e siga estritamente o ciclo de execução por diff (`spec → clarify → plan → implement small diff → test → review → accept/reject → update state`).
 
 ---
@@ -27,9 +27,9 @@ Ciclo fechado por diff:
 
     phase: FASE_2_COMPROVANTE
     spec_version: 1.0-frozen (MVP) + .scratch/comprovante-devolucao/spec.md (Fase 2)
-    completed_diffs: [D01, D02, D03, D03-hotfix, D04, D05, D06, brand, D07, D08, D09, D10, F2-01]
+    completed_diffs: [D01, D02, D03, D03-hotfix, D04, D05, D06, brand, D07, D08, D09, D10, F2-01, xlsx, F2-02]
     active_diff: none
-    remaining_diffs: [F2-02, F2-03, F2-04, F2-05, F2-06, F2-07]
+    remaining_diffs: [F2-03, F2-04, F2-05, F2-06, F2-07]
 
 ### Estado do Git e Ambiente Local
 - **No GitHub (`origin/main`):** `D01` a `D07` (incluindo `D03-hotfix` e `brand`).
@@ -75,6 +75,8 @@ Ciclo fechado por diff:
 | **`D07`** | `ACCEPT` | No GitHub (`c0486a5`) | Agenda (`/agenda` sem PII SSR): calendário de RIs por município, cartão da Unidade Fixa da ARISBA, agendamento por categoria e cancelamento (`scheduled → cancelled`), IndexedDB `v3` (`appointments` + compatibilidade forward com `VersionError`), `<dialog>` nativo (`ConfirmDialog`), SW por build (`/sw.js?build=<id>`) e helpers offline compartilhados (`resolveOfflineUserId`, `requestShellCache`, `useOnlineStatus`). |
 | **`D08`** | `ACCEPT` | Commitado | Carteira de Comprovantes (`/comprovantes` sem PII SSR): upload de foto comprimida via `<canvas>` (`<= 1600px`, JPEG `0.82` com fundo branco, zero deps) ou PDF (`<= 10 MB`) para `receipts/<uid>/...`, guarda mínima legal ADAB (+365d), IndexedDB `v4` (`receipts` + `receipt_blobs`) com abertura em modo avião, remoção de órfão no Storage em falha de `INSERT`, visualizador `<dialog>` com revogação segura de Object URL e barra inferior completa (5 abas). Validado no Supabase real. |
 | **`D09`** | `ACCEPT` | Commitado (local) | Alertas: banner in-app offline (`deadline-alert-banner.tsx` em `/inicio` e `/offline`, que segue `○`), opt-in Web Push em `/prazos` (5 estados + guia de instalação no iOS, permissão só no clique), RPC `SECURITY DEFINER` `upsert_push_subscription` (reatribui endpoint em celular compartilhado), limpeza da inscrição no logout, `sw.js` com `push`/`notificationclick` (só caminhos internos; foca sem recarregar se já está no destino), Edge Function `send-deadline-alerts` (marco mais urgente, log só após push 2xx, 404/410 apaga inscrição, `CRON_SECRET` em tempo constante) e trava `src/lib/env-example.test.ts` contra segredos no `.env.example`. Validado no Supabase real. |
+| **`F2-02`** | `ACCEPT` | Não commitado | **CPF/CNPJ do Produtor** (D-14): validador offline `src/domain/cpf-cnpj.ts` (opção **CPF ou CNPJ** escolhida na tela, máscara e tamanho por tipo, componente `src/components/cpf-cnpj-field.tsx`); `profiles.cpf_cnpj` (11/14 dígitos, check) + `GRANT update (cpf_cnpj)` + `appointments_insert_own` exige CPF/CNPJ no perfil (`202611270003`); agenda pede o campo só quando falta (IndexedDB guarda só o "tem/não tem"); página **Meus dados** (`/perfil`). Verificado em Postgres local (PGlite). Migration **aplicada no Supabase real em 27/11/2026** e conferida (coluna, check, GRANT de coluna, policy de INSERT). |
+| **`xlsx`** | `ACCEPT` | Não commitado | Exportação do `/admin` trocada de CSV para **planilha Excel (.xlsx)** sem dependências (`src/lib/admin/xlsx.ts` + `appointments-export.ts`; `csv.ts` removido). Motivo: CSV com `;` caía na coluna A em Excel en-US. Botão "Exportar planilha (Excel)"; permissão `exportSpreadsheet`. Aberto no Excel real via COM: 15 colunas, datas `dd/mm/aaaa`, números, cabeçalho em negrito, filtro e linha 1 fixa. |
 | **`F2-01`** | `ACCEPT` | Commitado (local) | Papel **Operador ARISBA** (`arisba_operator`, ADR 0002): enum em migration própria (`202611270001`), `is_arisba_staff()` + `guard_appointment_update()` e policies de `profiles`/`appointments`/leitura de `receiving_events` (inclusive inativos) por "é staff" (`202611270002`); escrita de RIs segue só Gestor (`is_arisba_admin()`). Roteamento `/admin` para os dois papéis (`src/domain/roles.ts`), `AdminService` com papel (Operador sem RIs, sem CSV e sem cancelar Agendamento) e interface escondendo as ações do Gestor. Travas estáticas: policies efetivas após `drop policy`, enum com `ADD VALUE`, lista fechada de 4 `SECURITY DEFINER`. Decisões da ARISBA (27/11/2026): **só a gerente cancela** Agendamento (barrado no trigger `guard_appointment_update`); CSV travado **só na interface**. |
 | **`D10`** | `ACCEPT` | Commitado (local) | Painel Operacional (`/admin`, só online, dados só em memória — fora de `SHELL_PAGES` e do IndexedDB): CRUD de RIs (criar/editar/desativar/reativar, sem apagar; data passada recusada; confirmação ao mudar data com agendados), agendamentos com filtros combináveis, totais por categoria sem cancelados, carga por RI, check-in com ajuste de volumes, desfazer e cancelar (UPDATE filtra pelo status esperado + `.select()`: 0 linhas = erro explícito), paginação `range()` até página vazia, CSV UTF-8 com BOM (`;`, CRLF, RFC 4180, anti *formula injection*). Seletor com pesquisa dos **417 municípios da Bahia** (IBGE, estático) e **CEP opcional via ViaCEP** no RI (máscara, preenche município + endereço, sem cookies/referrer, não gravado). Revisão independente: 1 achado importante (Esc aninhado) + 12 menores, todos corrigidos. |
 
@@ -118,18 +120,25 @@ Ciclo fechado por diff:
    - Embeds de `appointments → profiles` sempre nomeiam a FK (`profiles!appointments_user_id_fkey`) — há duas FKs (PGRST201). `profiles` não tem e-mail.
    - Patch de agendamento só com `status`/`vol_*`/`notes`; carimbo de check-in é do trigger `guard_appointment_update`.
    - Única chamada externa nova: ViaCEP (opcional, só no formulário de RI).
+   - **Exportação é planilha Excel (.xlsx), não mais CSV (27/11/2026):** o CSV com `;` caía todo na coluna A em Excel com configuração regional dos EUA. `src/lib/admin/xlsx.ts` gera o pacote sem dependências (zip "stored" + CRC32 + SpreadsheetML): cabeçalho em negrito fixo, filtro, largura de coluna, números como número e datas como data (`dd/mm/aaaa`, check-in em `dd/mm/aaaa hh:mm` no horário da Bahia). Textos vão como `inlineStr` (nunca viram fórmula). Colunas em `src/lib/admin/appointments-export.ts`. Conferido abrindo no Excel (via COM).
 8. **Papéis da ARISBA (Fase 2 · ticket 01, ADR 0002):**
    - `arisba_admin` = **Gestor ARISBA**; `arisba_operator` = **Operador ARISBA**. No banco: `is_arisba_staff()` (Gestor ou Operador) para leitura de `profiles`, leitura de todos os RIs (inclusive inativos), leitura/UPDATE de `appointments` e o trigger `guard_appointment_update`; `is_arisba_admin()` (só Gestor) para INSERT/UPDATE/DELETE de `receiving_events`.
    - `ALTER TYPE ... ADD VALUE` fica sozinho em `202611270001_add_arisba_operator_role.sql` (o valor novo não pode ser usado na mesma transação); funções e policies em `202611270002_arisba_staff_policies.sql`.
    - **Só o Gestor cancela Agendamento** (ou mexe em Agendamento cancelado): `guard_appointment_update` levanta `42501` para o Operador, mesmo com a policy de UPDATE sendo "é staff".
-   - O `/admin` esconde do Operador criar/editar/desativar/reativar RI, cancelar Agendamento e o CSV (`staffPermissions` em `src/domain/roles.ts`). O CSV é gerado no navegador a partir de dados que o Operador também lê: a trava do CSV é só de interface, por decisão da ARISBA (27/11/2026).
+   - O `/admin` esconde do Operador criar/editar/desativar/reativar RI, cancelar Agendamento e a exportação da planilha (`staffPermissions` em `src/domain/roles.ts`, permissão `exportSpreadsheet`). A planilha é gerada no navegador a partir de dados que o Operador também lê: a trava é só de interface, por decisão da ARISBA (27/11/2026).
    - Contas da equipe pulam o `/onboarding`: o SQL que troca o papel **sempre** define `name` (sai no "Recebido por").
+9. **CPF/CNPJ do Produtor (Fase 2 · ticket 02, D-14):**
+   - `profiles.cpf_cnpj` só dígitos (11 ou 14, check `profiles_cpf_cnpj_format`); dígitos verificadores conferidos no app (`src/domain/cpf-cnpj.ts`), nunca só no cliente para a regra de agendar: `appointments_insert_own` exige CPF/CNPJ no perfil (só INSERT; Agendamentos antigos continuam válidos).
+   - Onboarding **não** pede CPF/CNPJ; pedido no primeiro Agendamento e editável em **Meus dados** (`/perfil`, só online).
+   - O número do CPF/CNPJ **não** vai para o IndexedDB: a agenda guarda só a meta `profile_has_cpf_cnpj` (booleano).
+   - Nunca aparece em `/verificar` (ticket 06).
 
 ---
 
 ## 5. Pendências Rastreadas & Tech Debt
 
 ### Checklist de Pré-produção / Validação Manual
+- [x] **CPF/CNPJ (Fase 2 · ticket 02) no Supabase real:** `202611270003_profile_cpf_cnpj.sql` aplicada em 27/11/2026 (SQL Editor) e conferida. O único perfil de Produtor existente ainda está sem CPF/CNPJ: o próximo Agendamento dele pede o campo.
 - [ ] **Papel Operador ARISBA (Fase 2 · ticket 01) no Supabase real:**
   1. ~~Aplicar~~ **Feito em 27/11/2026.** Aplicar, **nesta ordem e em execuções separadas**, `202611270001_add_arisba_operator_role.sql` e depois `202611270002_arisba_staff_policies.sql` (no SQL Editor, rodar o primeiro arquivo sozinho; colar os dois juntos falha com *unsafe use of new enum value*).
   2. O encarregado cria a conta pelo cadastro normal do app. Depois, no SQL Editor (roda como `postgres`, então a guarda de papel não bloqueia):
@@ -156,8 +165,8 @@ Ciclo fechado por diff:
      values ('Teste', 'Teste', 'Teste', current_date + 1, '08:00', '12:00');         -- esperado: ERRO new row violates row-level security policy
      rollback;
      ```
-  4. No app, logado como Operador: `/admin` abre; Agendamentos de RIs e da Unidade Fixa aparecem; check-in e desfazer funcionam; não aparecem "+ Novo RI", "Editar", "Desativar/Reativar", "Cancelar agendamento" nem "Exportar CSV". Logado como a gerente, tudo continua aparecendo.
-- [ ] **`D10` com escrita no `/admin`:** criar RI → agendar como produtor → conferir carga, check-in com ajuste, desfazer, cancelar, desativar/reativar, Esc na confirmação de mudança de data (RI com agendado) e **abrir o CSV no Excel**.
+  4. No app, logado como Operador: `/admin` abre; Agendamentos de RIs e da Unidade Fixa aparecem; check-in e desfazer funcionam; não aparecem "+ Novo RI", "Editar", "Desativar/Reativar", "Cancelar agendamento" nem "Exportar planilha (Excel)". Logado como a gerente, tudo continua aparecendo.
+- [ ] **`D10` com escrita no `/admin`:** criar RI → agendar como produtor → conferir carga, check-in com ajuste, desfazer, cancelar, desativar/reativar, Esc na confirmação de mudança de data (RI com agendado) e **abrir a planilha (.xlsx) no Excel**.
 - [ ] **`D09` no iPhone:** push com o app instalado pela Tela de Início (Safari, iOS ≥ 16.4). Exige HTTPS público.
 - [ ] **Deploy:** ajustar **Site URL** e **Redirect URLs** do Supabase Auth para o domínio oficial.
 - [ ] **E-mail:** configurar **SMTP próprio** no Supabase.

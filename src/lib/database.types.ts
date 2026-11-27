@@ -17,6 +17,8 @@ export type Database = {
           municipality: string;
           property_name: string | null;
           phone: string | null;
+          /** Fase 2 · ticket 02: só dígitos, 11 (CPF) ou 14 (CNPJ). */
+          cpf_cnpj: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -27,6 +29,7 @@ export type Database = {
           municipality?: string;
           property_name?: string | null;
           phone?: string | null;
+          cpf_cnpj?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -37,6 +40,7 @@ export type Database = {
           municipality?: string;
           property_name?: string | null;
           phone?: string | null;
+          cpf_cnpj?: string | null;
           created_at?: string;
           updated_at?: string;
         };
