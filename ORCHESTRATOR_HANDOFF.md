@@ -1,7 +1,7 @@
 # ORCHESTRATOR_HANDOFF.md — Projeto ARISBA Campo Limpo
 
 > **Instrução para o Orquestrador (Carbon / Antigravity):**
-> **Roadmap do MVP (`D01`–`D10`) concluído.** Não há diff ativo; o que falta é o checklist de pré-produção da seção 5. Novos trabalhos entram como novos diffs.
+> **Roadmap do MVP (`D01`–`D10`) concluído.** Em andamento: **Fase 2 — Comprovante de Devolução** (`.scratch/comprovante-devolucao/`, tickets `01`–`07`). Ticket `01` aceito; não há diff ativo. Próximo: ticket `02` (CPF/CNPJ no Agendamento). Pendências manuais na seção 5.
 > Leia primeiro o `CLAUDE.md` na raiz do projeto e siga estritamente o ciclo de execução por diff (`spec → clarify → plan → implement small diff → test → review → accept/reject → update state`).
 
 ---
@@ -25,15 +25,16 @@ Ciclo fechado por diff:
 
 ## 2. Estado Atual do Projeto
 
-    phase: COMPLETE
-    spec_version: 1.0-frozen
-    completed_diffs: [D01, D02, D03, D03-hotfix, D04, D05, D06, brand, D07, D08, D09, D10]
+    phase: FASE_2_COMPROVANTE
+    spec_version: 1.0-frozen (MVP) + .scratch/comprovante-devolucao/spec.md (Fase 2)
+    completed_diffs: [D01, D02, D03, D03-hotfix, D04, D05, D06, brand, D07, D08, D09, D10, F2-01]
     active_diff: none
-    remaining_diffs: []
+    remaining_diffs: [F2-02, F2-03, F2-04, F2-05, F2-06, F2-07]
 
 ### Estado do Git e Ambiente Local
 - **No GitHub (`origin/main`):** `D01` a `D07` (incluindo `D03-hotfix` e `brand`).
 - **Commitado só localmente (sem push):** `D08` (`05f2e19`), `D09` (`4574bd8`) e `D10`.
+- **`F2-01` (papel Operador):** aceito e commitado só localmente (sem push); migrations `202611270001` e `202611270002` **aplicadas no Supabase real em 27/11/2026** (SQL Editor, execuções separadas). Conferido no banco: enum com `arisba_operator`, `is_arisba_staff()` sem EXECUTE para `anon`, trigger com "é staff" + trava de cancelamento, policies `*_staff` no lugar das `*_admin` de leitura/Check-in e escrita de RIs ainda `*_admin`. Falta trocar o papel do encarregado (seção 5).
 - **Fora do git (ignorado/não rastreado intencionalmente):** `"arisba logo.png"` (arquivo fonte original de ~760 KB na raiz), `.env.local`, `.claude/` e `supabase/.temp/` (ignorados no `.gitignore`, exceto o logo, que só fica fora do staging).
 - **Ambiente & Supabase Real:**
   - Projeto Supabase real criado e conectado via `.env.local` (URL + chave publishable; ignorado no `.gitignore`).
@@ -55,7 +56,7 @@ Ciclo fechado por diff:
 - **Offline/PWA:** `idb@8.0.4`, `fake-indexeddb@6.2.8` (dev), Service Worker manual em `public/sw.js` (`CACHE_VERSION = "v3"` + `?build=<id>` por deploy, sem `next-pwa`/`serwist`), IndexedDB `arisba-offline` `v4`
 - **Scanner (`D06`):** `@zxing/browser@^0.2.1` + `@zxing/library@^0.23.0`
 - **Web Push (`D09`):** zero dependências — VAPID ES256 (RFC 8292) + `aes128gcm` (RFC 8291/8188) com `crypto.subtle` em `supabase/functions/_shared/`
-- **Qualidade:** `vitest@5.1.1` (36 suítes / 632 testes passando), `eslint@9.39.5` (com regra própria `script` + `no-undef` para `public/sw.js`)
+- **Qualidade:** `vitest@5.1.1` (38 suítes / 672 testes passando), `eslint@9.39.5` (com regra própria `script` + `no-undef` para `public/sw.js`)
 
 ---
 
@@ -74,6 +75,7 @@ Ciclo fechado por diff:
 | **`D07`** | `ACCEPT` | No GitHub (`c0486a5`) | Agenda (`/agenda` sem PII SSR): calendário de RIs por município, cartão da Unidade Fixa da ARISBA, agendamento por categoria e cancelamento (`scheduled → cancelled`), IndexedDB `v3` (`appointments` + compatibilidade forward com `VersionError`), `<dialog>` nativo (`ConfirmDialog`), SW por build (`/sw.js?build=<id>`) e helpers offline compartilhados (`resolveOfflineUserId`, `requestShellCache`, `useOnlineStatus`). |
 | **`D08`** | `ACCEPT` | Commitado | Carteira de Comprovantes (`/comprovantes` sem PII SSR): upload de foto comprimida via `<canvas>` (`<= 1600px`, JPEG `0.82` com fundo branco, zero deps) ou PDF (`<= 10 MB`) para `receipts/<uid>/...`, guarda mínima legal ADAB (+365d), IndexedDB `v4` (`receipts` + `receipt_blobs`) com abertura em modo avião, remoção de órfão no Storage em falha de `INSERT`, visualizador `<dialog>` com revogação segura de Object URL e barra inferior completa (5 abas). Validado no Supabase real. |
 | **`D09`** | `ACCEPT` | Commitado (local) | Alertas: banner in-app offline (`deadline-alert-banner.tsx` em `/inicio` e `/offline`, que segue `○`), opt-in Web Push em `/prazos` (5 estados + guia de instalação no iOS, permissão só no clique), RPC `SECURITY DEFINER` `upsert_push_subscription` (reatribui endpoint em celular compartilhado), limpeza da inscrição no logout, `sw.js` com `push`/`notificationclick` (só caminhos internos; foca sem recarregar se já está no destino), Edge Function `send-deadline-alerts` (marco mais urgente, log só após push 2xx, 404/410 apaga inscrição, `CRON_SECRET` em tempo constante) e trava `src/lib/env-example.test.ts` contra segredos no `.env.example`. Validado no Supabase real. |
+| **`F2-01`** | `ACCEPT` | Commitado (local) | Papel **Operador ARISBA** (`arisba_operator`, ADR 0002): enum em migration própria (`202611270001`), `is_arisba_staff()` + `guard_appointment_update()` e policies de `profiles`/`appointments`/leitura de `receiving_events` (inclusive inativos) por "é staff" (`202611270002`); escrita de RIs segue só Gestor (`is_arisba_admin()`). Roteamento `/admin` para os dois papéis (`src/domain/roles.ts`), `AdminService` com papel (Operador sem RIs, sem CSV e sem cancelar Agendamento) e interface escondendo as ações do Gestor. Travas estáticas: policies efetivas após `drop policy`, enum com `ADD VALUE`, lista fechada de 4 `SECURITY DEFINER`. Decisões da ARISBA (27/11/2026): **só a gerente cancela** Agendamento (barrado no trigger `guard_appointment_update`); CSV travado **só na interface**. |
 | **`D10`** | `ACCEPT` | Commitado (local) | Painel Operacional (`/admin`, só online, dados só em memória — fora de `SHELL_PAGES` e do IndexedDB): CRUD de RIs (criar/editar/desativar/reativar, sem apagar; data passada recusada; confirmação ao mudar data com agendados), agendamentos com filtros combináveis, totais por categoria sem cancelados, carga por RI, check-in com ajuste de volumes, desfazer e cancelar (UPDATE filtra pelo status esperado + `.select()`: 0 linhas = erro explícito), paginação `range()` até página vazia, CSV UTF-8 com BOM (`;`, CRLF, RFC 4180, anti *formula injection*). Seletor com pesquisa dos **417 municípios da Bahia** (IBGE, estático) e **CEP opcional via ViaCEP** no RI (máscara, preenche município + endereço, sem cookies/referrer, não gravado). Revisão independente: 1 achado importante (Esc aninhado) + 12 menores, todos corrigidos. |
 
 ---
@@ -108,7 +110,7 @@ Ciclo fechado por diff:
 6. **Web Push e Segredos (`D09`):**
    - `VAPID_PRIVATE_KEY`, `CRON_SECRET` e chave de serviço existem **só** nos segredos da Edge Function / Vault / `.env.local`. O cliente lê apenas `NEXT_PUBLIC_VAPID_PUBLIC_KEY`.
    - `.env.example` só documenta nomes: `src/lib/env-example.test.ts` falha com qualquer `*_KEY`/`*_SECRET`/`*_URL`/`*_TOKEN`/`*_PASSWORD` preenchida, duplicata ou trecho com cara de chave.
-   - Inscrição de push é gravada **só** pela RPC `upsert_push_subscription` (única `SECURITY DEFINER` além de `handle_new_user` e `is_arisba_admin` — lista fechada no teste de schema).
+   - Inscrição de push é gravada **só** pela RPC `upsert_push_subscription` (única `SECURITY DEFINER` além de `handle_new_user`, `is_arisba_admin` e `is_arisba_staff` — lista fechada no teste de schema).
    - Lógica da Edge Function fica em `supabase/functions/_shared/*.ts` (imports com `.ts`, testada no `npm test`); `send-deadline-alerts/index.ts` só tem `Deno.serve` e fica fora do `tsc`. Regras de prazo espelhadas em `_shared/deadline-rules.ts` com teste de equivalência contra `src/domain/deadlines.ts`.
    - Endpoints de push aceitos só de FCM, Mozilla, Apple e WNS (allowlist).
 7. **Painel `/admin` (`D10`):**
@@ -116,19 +118,52 @@ Ciclo fechado por diff:
    - Embeds de `appointments → profiles` sempre nomeiam a FK (`profiles!appointments_user_id_fkey`) — há duas FKs (PGRST201). `profiles` não tem e-mail.
    - Patch de agendamento só com `status`/`vol_*`/`notes`; carimbo de check-in é do trigger `guard_appointment_update`.
    - Única chamada externa nova: ViaCEP (opcional, só no formulário de RI).
+8. **Papéis da ARISBA (Fase 2 · ticket 01, ADR 0002):**
+   - `arisba_admin` = **Gestor ARISBA**; `arisba_operator` = **Operador ARISBA**. No banco: `is_arisba_staff()` (Gestor ou Operador) para leitura de `profiles`, leitura de todos os RIs (inclusive inativos), leitura/UPDATE de `appointments` e o trigger `guard_appointment_update`; `is_arisba_admin()` (só Gestor) para INSERT/UPDATE/DELETE de `receiving_events`.
+   - `ALTER TYPE ... ADD VALUE` fica sozinho em `202611270001_add_arisba_operator_role.sql` (o valor novo não pode ser usado na mesma transação); funções e policies em `202611270002_arisba_staff_policies.sql`.
+   - **Só o Gestor cancela Agendamento** (ou mexe em Agendamento cancelado): `guard_appointment_update` levanta `42501` para o Operador, mesmo com a policy de UPDATE sendo "é staff".
+   - O `/admin` esconde do Operador criar/editar/desativar/reativar RI, cancelar Agendamento e o CSV (`staffPermissions` em `src/domain/roles.ts`). O CSV é gerado no navegador a partir de dados que o Operador também lê: a trava do CSV é só de interface, por decisão da ARISBA (27/11/2026).
+   - Contas da equipe pulam o `/onboarding`: o SQL que troca o papel **sempre** define `name` (sai no "Recebido por").
 
 ---
 
 ## 5. Pendências Rastreadas & Tech Debt
 
 ### Checklist de Pré-produção / Validação Manual
+- [ ] **Papel Operador ARISBA (Fase 2 · ticket 01) no Supabase real:**
+  1. ~~Aplicar~~ **Feito em 27/11/2026.** Aplicar, **nesta ordem e em execuções separadas**, `202611270001_add_arisba_operator_role.sql` e depois `202611270002_arisba_staff_policies.sql` (no SQL Editor, rodar o primeiro arquivo sozinho; colar os dois juntos falha com *unsafe use of new enum value*).
+  2. O encarregado cria a conta pelo cadastro normal do app. Depois, no SQL Editor (roda como `postgres`, então a guarda de papel não bloqueia):
+     ```sql
+     update public.profiles
+        set role = 'arisba_operator',
+            name = 'Nome Completo do Encarregado'  -- obrigatório: conta da equipe pula o /onboarding
+      where id = (select id from auth.users where email = 'email-do-encarregado@exemplo.com')
+     returning id, role, name;
+     ```
+     (Para a gerente seguir como Gestor, nada muda: ela continua `arisba_admin`; confira que `name` está preenchido.)
+  3. Conferir que o Operador **não escreve em RIs** (simula a sessão dele numa transação desfeita):
+     ```sql
+     begin;
+     select set_config('request.jwt.claims',
+       json_build_object('sub', (select id from auth.users where email = 'email-do-encarregado@exemplo.com'), 'role', 'authenticated')::text, true);
+     set local role authenticated;
+     select public.is_arisba_staff() as staff, public.is_arisba_admin() as gestor;  -- esperado: true, false
+     select count(*) from public.receiving_events;                                  -- vê todos, inclusive inativos
+     update public.receiving_events set notes = notes returning id;                  -- esperado: 0 linhas
+     update public.appointments set status = 'cancelled'
+      where id = (select id from public.appointments where status = 'scheduled' limit 1);  -- esperado: ERRO Só o Gestor ARISBA pode cancelar agendamentos.
+     insert into public.receiving_events (municipality, location_name, address, event_date, start_time, end_time)
+     values ('Teste', 'Teste', 'Teste', current_date + 1, '08:00', '12:00');         -- esperado: ERRO new row violates row-level security policy
+     rollback;
+     ```
+  4. No app, logado como Operador: `/admin` abre; Agendamentos de RIs e da Unidade Fixa aparecem; check-in e desfazer funcionam; não aparecem "+ Novo RI", "Editar", "Desativar/Reativar", "Cancelar agendamento" nem "Exportar CSV". Logado como a gerente, tudo continua aparecendo.
 - [ ] **`D10` com escrita no `/admin`:** criar RI → agendar como produtor → conferir carga, check-in com ajuste, desfazer, cancelar, desativar/reativar, Esc na confirmação de mudança de data (RI com agendado) e **abrir o CSV no Excel**.
 - [ ] **`D09` no iPhone:** push com o app instalado pela Tela de Início (Safari, iOS ≥ 16.4). Exige HTTPS público.
 - [ ] **Deploy:** ajustar **Site URL** e **Redirect URLs** do Supabase Auth para o domínio oficial.
 - [ ] **E-mail:** configurar **SMTP próprio** no Supabase.
 - [ ] **`D06` no Chrome:** nota fiscal manual e pela webcam, "Marcar como devolvida" e `/prazos` offline.
 - [ ] **`D07` no Chrome:** filtro de RIs, agendamento em RI e Unidade Fixa, cancelamento e `/agenda` offline.
-- [ ] **`git push`** de `D08`–`D10` (só quando o usuário pedir).
+- [ ] **`git push`** de `D08`–`D10` e `F2-01` (só quando o usuário pedir).
 
 ### Tech Debt Rastreado
 - **Deploy / Auth:** trocar **Site URL** e **Redirect URLs** do Supabase Auth para o domínio oficial no deploy. `/auth/callback` monta o redirect com `request.url`; atrás de proxy que reescreve o `Host` (ex.: túnel) aponta para `localhost` — não ocorre em deploy normal.

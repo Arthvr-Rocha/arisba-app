@@ -22,7 +22,6 @@ import {
   summarizeAppointments,
   type AppointmentFilters,
 } from "@/lib/admin/admin-view";
-import { appointmentsCsvFilename, buildAppointmentsCsv } from "@/lib/admin/csv";
 import { formatIsoDateBR } from "@/lib/nfe/deadline-view";
 import { Notice, StatusBadge, dangerButton, labelClass, primaryButton, secondaryButton } from "./admin-ui";
 import { CheckInDialog } from "./check-in-dialog";
@@ -67,6 +66,7 @@ function SummaryCard({ label, value, hint }: { label: string; value: number; hin
 
 /** Agendamentos: filtros combináveis, totais para dimensionar caminhão/equipe, check-in e CSV. */
 export function AppointmentsPanel({ service, events, appointments, today, online, onAppointmentChanged }: AppointmentsPanelProps) {
+  const canCancel = service.permissions.cancelAppointments;
   const [filters, setFilters] = useState<AppointmentFilters>(EMPTY_FILTERS);
   const [checkingIn, setCheckingIn] = useState<AdminAppointment | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -121,7 +121,9 @@ export function AppointmentsPanel({ service, events, appointments, today, online
   }
 
   function exportCsv() {
-    downloadCsv(buildAppointmentsCsv(filtered), appointmentsCsvFilename(service.today()));
+    const result = service.exportAppointmentsCsv(filtered);
+    if (result.ok) downloadCsv(result.data.content, result.data.filename);
+    else setMessage({ tone: "error", text: result.message });
   }
 
   return (
@@ -130,9 +132,11 @@ export function AppointmentsPanel({ service, events, appointments, today, online
         <h2 id="agendamentos-titulo" className="text-2xl font-bold text-neutral-950">
           Agendamentos
         </h2>
-        <button type="button" onClick={exportCsv} disabled={filtered.length === 0} className={`${primaryButton} w-full sm:w-auto`}>
-          Exportar CSV (Excel)
-        </button>
+        {service.permissions.exportCsv && (
+          <button type="button" onClick={exportCsv} disabled={filtered.length === 0} className={`${primaryButton} w-full sm:w-auto`}>
+            Exportar CSV (Excel)
+          </button>
+        )}
       </div>
 
       <fieldset className="grid grid-cols-1 gap-3 rounded-xl border-2 border-neutral-300 bg-neutral-50 p-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -281,7 +285,7 @@ export function AppointmentsPanel({ service, events, appointments, today, online
                 {checkedInAt && <p className="text-sm font-semibold text-green-900">Check-in em {checkedInAt} (horário da Bahia)</p>}
 
                 {appointment.status === "scheduled" && (
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className={`grid grid-cols-1 gap-2 ${canCancel ? "sm:grid-cols-2" : "sm:max-w-xs"}`}>
                     <button
                       type="button"
                       onClick={() => setCheckingIn(appointment)}
@@ -290,9 +294,11 @@ export function AppointmentsPanel({ service, events, appointments, today, online
                     >
                       Realizar check-in
                     </button>
-                    <button type="button" onClick={() => void cancel(appointment)} disabled={!online || busy} className={dangerButton}>
-                      {busy ? "Salvando…" : "Cancelar agendamento"}
-                    </button>
+                    {canCancel && (
+                      <button type="button" onClick={() => void cancel(appointment)} disabled={!online || busy} className={dangerButton}>
+                        {busy ? "Salvando…" : "Cancelar agendamento"}
+                      </button>
+                    )}
                   </div>
                 )}
                 {appointment.status === "checked_in" && (

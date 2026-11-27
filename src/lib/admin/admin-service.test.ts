@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { StaffRole } from "@/domain/types";
 import type { RemoteFailureKind, RemoteResult } from "@/lib/offline/nfe-repository";
 import { adminAppointment, adminEvent } from "./admin-fixtures.test-helpers";
 import type {
@@ -79,9 +80,9 @@ class FakeAdminRemote implements AdminRemoteRepository {
   }
 }
 
-function setup() {
+function setup(role: StaffRole = "arisba_admin") {
   const remote = new FakeAdminRemote();
-  const service = new AdminService(remote, { now: () => NOW });
+  const service = new AdminService(remote, { role, now: () => NOW });
   return { remote, service };
 }
 
@@ -263,6 +264,87 @@ describe("AdminService — agendamentos", () => {
     remote.failWith = "retryable";
     const result = await service.cancelAppointment(appointment);
     expect(result.ok === false && result.message).toBe(ADMIN_MESSAGES.offline);
+  });
+});
+
+describe("AdminService — Operador ARISBA (sem ações do Gestor)", () => {
+  function setupOperator() {
+    const ctx = setup("arisba_operator");
+    const event = adminEvent({ id: "ri-1", event_date: "2026-12-10" });
+    ctx.remote.events.set(event.id, event);
+    const appointment = adminAppointment({ id: "ag-1", status: "scheduled" });
+    ctx.remote.appointments.set(appointment.id, appointment);
+    return { ...ctx, event, appointment };
+  }
+
+  it("permissões: sem RIs, CSV nem cancelamento; Gestor tem tudo", () => {
+    expect(setup("arisba_operator").service.permissions).toEqual({
+      manageEvents: false,
+      exportCsv: false,
+      cancelAppointments: false,
+    });
+    expect(setup("arisba_admin").service.permissions).toEqual({ manageEvents: true, exportCsv: true, cancelAppointments: true });
+  });
+
+  it("não cancela Agendamento — e nem chega a chamar o servidor", async () => {
+    const { remote, service, appointment } = setupOperator();
+    expect(await service.cancelAppointment(appointment)).toEqual({
+      ok: false,
+      message: ADMIN_MESSAGES.managerOnly,
+      fieldErrors: {},
+    });
+    expect(remote.appointmentPatches).toEqual([]);
+    expect(remote.appointments.get(appointment.id)?.status).toBe("scheduled");
+  });
+
+  it("não cria, não edita, não desativa nem reativa RI — e nem chega a chamar o servidor", async () => {
+    const { remote, service, event } = setupOperator();
+
+    for (const result of [
+      await service.createEvent(validForm),
+      await service.updateEvent(event, eventToFormValues(event)),
+      await service.setEventActive(event, false),
+      await service.setEventActive({ ...event, is_active: false }, true),
+    ]) {
+      expect(result).toEqual({ ok: false, message: ADMIN_MESSAGES.managerOnly, fieldErrors: {} });
+    }
+    expect(remote.inserted).toEqual([]);
+    expect(remote.eventPatches).toEqual([]);
+  });
+
+  it("não exporta CSV; Gestor exporta (e lista vazia é recusada)", () => {
+    const { service, appointment } = setupOperator();
+    expect(service.exportAppointmentsCsv([appointment])).toEqual({
+      ok: false,
+      message: ADMIN_MESSAGES.managerOnly,
+      fieldErrors: {},
+    });
+
+    const manager = setup("arisba_admin").service;
+    const exported = manager.exportAppointmentsCsv([appointment]);
+    expect(exported.ok).toBe(true);
+    if (exported.ok) {
+      expect(exported.data.content.startsWith("﻿")).toBe(true);
+      expect(exported.data.filename).toContain(TODAY);
+    }
+    expect(manager.exportAppointmentsCsv([])).toEqual({ ok: false, message: ADMIN_MESSAGES.nothingToExport, fieldErrors: {} });
+  });
+
+  it("carrega tudo, faz e desfaz Check-in como o Gestor", async () => {
+    const { remote, service, appointment } = setupOperator();
+
+    const loaded = await service.load();
+    expect(loaded.ok && loaded.data.appointments.map((a) => a.id)).toEqual(["ag-1"]);
+
+    const checked = await service.checkIn(appointment, {
+      volumes: { lavaveis: 3, nao_lavaveis: 1, tampas_secundarias: 0 },
+      notes: "",
+    });
+    expect(checked.ok && checked.data.status).toBe("checked_in");
+
+    const undone = checked.ok ? await service.undoCheckIn(checked.data) : checked;
+    expect(undone.ok && undone.data.status).toBe("scheduled");
+    expect(remote.appointmentPatches.map((p) => p.status)).toEqual(["checked_in", "scheduled"]);
   });
 });
 

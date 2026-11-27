@@ -40,7 +40,7 @@ Vocabulário do domínio em `GLOSSARY.md` (fonte única). Plano de finalização
 
 ### Perfis
 - `producer`: produtor rural. Gerencia apenas os próprios dados (perfil, NF-e, agendamentos, comprovantes).
-- `arisba_admin` (Gestor ARISBA): gerencia o calendário de RIs, exporta CSV e tudo do Operador.
+- `arisba_admin` (Gestor ARISBA): gerencia o calendário de RIs, cancela agendamentos, exporta CSV e tudo do Operador.
 - `arisba_operator` (Operador ARISBA): consulta todos os agendamentos e realiza/desfaz check-in. Ver `docs/adr/0002-papeis-gestor-e-operador.md`.
 
 ### In-Scope (MVP)

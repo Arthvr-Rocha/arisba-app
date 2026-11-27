@@ -20,7 +20,7 @@ O Check-in no `/admin` passa a registrar o que o Talão registra (Grupos de Rece
 - **Via da ARISBA:** o próprio registro, visível no `/admin` e no CSV.
 - **Página pública `/verificar/<código>`:** qualquer órgão de fiscalização lê o QR e confere se o comprovante é válido ou cancelado, vendo só iniciais e município do Produtor, data, local e volumes.
 
-A ARISBA ganha dois papéis: **Gestor ARISBA** (cria RIs, exporta CSV) e **Operador ARISBA** (Agendamentos e Check-in). O Produtor informa o **CPF/CNPJ** uma vez, no primeiro Agendamento.
+A ARISBA ganha dois papéis: **Gestor ARISBA** (cria RIs, cancela Agendamentos, exporta CSV) e **Operador ARISBA** (Agendamentos e Check-in). O Produtor informa o **CPF/CNPJ** uma vez, no primeiro Agendamento.
 
 Quem chega sem o app continua recebendo o Talão de papel no Piloto (D-8).
 
@@ -70,7 +70,7 @@ Quem chega sem o app continua recebendo o Talão de papel no Piloto (D-8).
 
 ### Gestor ARISBA (gerente)
 
-37. Como Gestor ARISBA, quero tudo o que o Operador faz, mais criar, editar, desativar e reativar RIs.
+37. Como Gestor ARISBA, quero tudo o que o Operador faz, mais criar, editar, desativar e reativar RIs e cancelar Agendamentos.
 38. Como Gestor ARISBA, quero exportar o CSV com previsão e recebido lado a lado, Número do Comprovante, situação (válido/cancelado), quem recebeu e Portador.
 39. Como Gestor ARISBA, quero que só eu exporte o CSV, porque ele traz telefone e CPF/CNPJ de todos os Produtores.
 40. Como Gestor ARISBA, quero encontrar um Agendamento pelo Número do Comprovante, para responder quem ligar perguntando.
@@ -93,7 +93,7 @@ Quem chega sem o app continua recebendo o Talão de papel no Piloto (D-8).
 
 ### Papéis (D-13, ADR 0002)
 - Novo valor `arisba_operator` no enum de papéis; `arisba_admin` passa a significar Gestor ARISBA.
-- Duas funções de checagem no banco: "é staff" (Gestor ou Operador) e "é Gestor". Políticas de Agendamentos, Check-in e leitura de dados do Produtor usam "é staff"; RIs (escrita) e exportação usam "é Gestor". A guarda que impede o Produtor de trocar o papel continua valendo para o valor novo.
+- Duas funções de checagem no banco: "é staff" (Gestor ou Operador) e "é Gestor". Políticas de Agendamentos, Check-in e leitura de dados do Produtor usam "é staff"; RIs (escrita) e cancelamento de Agendamento usam "é Gestor" (o cancelamento, no trigger de atualização). A exportação do CSV é travada só na interface (decisão de 27/11/2026). A guarda que impede o Produtor de trocar o papel continua valendo para o valor novo.
 - O roteamento de `/admin` aceita os dois papéis; a interface esconde do Operador as ações do Gestor (a regra de verdade está no banco).
 - Contas: cadastro normal + SQL manual que troca o papel. Sem tela de equipe.
 

@@ -1,17 +1,21 @@
 import { todayInBahia } from "@/domain/deadlines";
+import { staffPermissions, type StaffPermissions } from "@/domain/roles";
 import { createReceivingEventSchema, packagingVolumesSchema } from "@/domain/schemas";
-import type { PackagingVolumes } from "@/domain/types";
+import type { PackagingVolumes, StaffRole } from "@/domain/types";
 import { formatTime } from "@/lib/agenda/agenda-view";
 import type { RemoteFailureKind } from "@/lib/offline/nfe-repository";
 import type { AdminRemoteRepository, ReceivingEventPayload } from "./admin-repository";
 import type { AdminAppointment, AdminEvent } from "./admin-types";
 import type { EventFormValues } from "./admin-view";
+import { appointmentsCsvFilename, buildAppointmentsCsv } from "./csv";
 
 export const ADMIN_MESSAGES = {
   // Também cobre sessão expirada (401/PGRST301 são "retryable" no classificador compartilhado).
   offline:
     "Não foi possível falar com o servidor. Confira a internet e tente de novo; se continuar, saia e entre de novo.",
-  rejected: "O servidor recusou a alteração. Confira os dados e se sua conta é de operador ARISBA.",
+  rejected: "O servidor recusou a alteração. Confira os dados e se sua conta é da equipe ARISBA.",
+  managerOnly: "Só o Gestor ARISBA pode fazer isso.",
+  nothingToExport: "Nenhum agendamento para exportar.",
   generic: "Não foi possível concluir agora. Tente novamente em instantes.",
   invalidForm: "Revise os campos destacados.",
   eventPast: "A data do RI não pode ser anterior a hoje.",
@@ -69,15 +73,27 @@ export function parseVolumeInput(text: string): number {
   return /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
 }
 
+export interface AdminServiceOptions {
+  /** Papel de quem está logado: Operador não tem as ações do Gestor. */
+  role: StaffRole;
+  now?: () => Date;
+}
+
 /**
- * Painel ARISBA: tudo online, direto no Supabase com RLS `is_arisba_admin()`.
+ * Painel ARISBA: tudo online, direto no Supabase com RLS (`is_arisba_staff()`
+ * para Agendamentos/Check-in, `is_arisba_admin()` para escrita de RIs).
  * Nada é guardado no aparelho (dados de terceiros).
+ * As travas por papel aqui só evitam a ida ao servidor; a regra de verdade é o RLS.
  */
 export class AdminService {
+  readonly permissions: StaffPermissions;
+
   constructor(
     private readonly repository: AdminRemoteRepository,
-    private readonly options: { now?: () => Date } = {},
-  ) {}
+    private readonly options: AdminServiceOptions,
+  ) {
+    this.permissions = staffPermissions(options.role);
+  }
 
   today(): string {
     return todayInBahia(this.options.now?.() ?? new Date());
@@ -147,6 +163,7 @@ export class AdminService {
   }
 
   async createEvent(values: EventFormValues): Promise<AdminResult<AdminEvent, EventFormField>> {
+    if (!this.permissions.manageEvents) return fail(ADMIN_MESSAGES.managerOnly);
     const payload = this.validateEvent(values);
     if (!payload.ok) return payload;
     const result = await this.repository.insertEvent(payload.data);
@@ -154,6 +171,7 @@ export class AdminService {
   }
 
   async updateEvent(current: AdminEvent, values: EventFormValues): Promise<AdminResult<AdminEvent, EventFormField>> {
+    if (!this.permissions.manageEvents) return fail(ADMIN_MESSAGES.managerOnly);
     const payload = this.validateEvent(values, current.event_date);
     if (!payload.ok) return payload;
     const result = await this.repository.updateEvent(current.id, payload.data);
@@ -163,6 +181,7 @@ export class AdminService {
 
   /** Desativa (`is_active = false`) ou reativa. Nunca apaga: a FK dos agendamentos é `ON DELETE RESTRICT`. */
   async setEventActive(event: AdminEvent, active: boolean): Promise<AdminResult<AdminEvent>> {
+    if (!this.permissions.manageEvents) return fail(ADMIN_MESSAGES.managerOnly);
     const result = await this.repository.updateEvent(event.id, { is_active: active });
     if (!result.ok) return fail(remoteMessage(result.kind));
     return result.data ? { ok: true, data: result.data } : fail(ADMIN_MESSAGES.eventMissing);
@@ -199,9 +218,23 @@ export class AdminService {
     return this.changeAppointment(appointment, "checked_in", { status: "scheduled" });
   }
 
+  /** Só Gestor (o trigger do banco também barra o Operador). */
   async cancelAppointment(appointment: AdminAppointment): Promise<AdminResult<AdminAppointment>> {
+    if (!this.permissions.cancelAppointments) return fail(ADMIN_MESSAGES.managerOnly);
     if (appointment.status !== "scheduled") return fail(ADMIN_MESSAGES.notScheduled);
     return this.changeAppointment(appointment, "scheduled", { status: "cancelled" });
+  }
+
+  /** CSV (UTF-8 com BOM) dos agendamentos filtrados. Só Gestor: traz telefone dos Produtores. */
+  exportAppointmentsCsv(
+    appointments: readonly AdminAppointment[],
+  ): AdminResult<{ content: string; filename: string }> {
+    if (!this.permissions.exportCsv) return fail(ADMIN_MESSAGES.managerOnly);
+    if (appointments.length === 0) return fail(ADMIN_MESSAGES.nothingToExport);
+    return {
+      ok: true,
+      data: { content: buildAppointmentsCsv(appointments), filename: appointmentsCsvFilename(this.today()) },
+    };
   }
 
   private async changeAppointment<F extends string>(

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { StaffRole } from "@/domain/types";
 import { createSupabaseAdminRepository } from "@/lib/admin/admin-repository";
 import { AdminService } from "@/lib/admin/admin-service";
 import type { AdminAppointment, AdminEvent } from "@/lib/admin/admin-types";
@@ -24,7 +25,7 @@ const INITIAL: AdminState = { phase: "loading", today: "", events: [], appointme
  * Estado do painel: só em memória (nada no IndexedDB — dados de terceiros).
  * Sem internet, mantém o que já está na tela e bloqueia as ações.
  */
-export function useAdmin() {
+export function useAdmin(role: StaffRole) {
   const [state, setState] = useState<AdminState>(INITIAL);
   const [service, setService] = useState<AdminService | null>(null);
 
@@ -44,7 +45,7 @@ export function useAdmin() {
     async function init() {
       let created: AdminService;
       try {
-        created = new AdminService(createSupabaseAdminRepository(createSupabaseBrowserClient()));
+        created = new AdminService(createSupabaseAdminRepository(createSupabaseBrowserClient()), { role });
       } catch {
         if (!cancelled) setState((current) => ({ ...current, phase: "unavailable" }));
         return;
@@ -58,7 +59,7 @@ export function useAdmin() {
     return () => {
       cancelled = true;
     };
-  }, [load]);
+  }, [load, role]);
 
   // Painel aberto depois da meia-noite: "Só hoje", "Próximos ativos" e o mínimo da data seguem o dia certo.
   useEffect(() => {

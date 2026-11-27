@@ -28,8 +28,12 @@ interface EventsPanelProps {
 
 const VIEWS = Object.keys(EVENT_VIEW_LABEL) as EventView[];
 
-/** Gestão de Recebimentos Itinerantes: listar, criar, editar, desativar e reativar (sem apagar). */
+/**
+ * Gestão de Recebimentos Itinerantes: listar, criar, editar, desativar e reativar (sem apagar).
+ * Operador ARISBA só consulta a lista e a carga por RI (as ações são do Gestor).
+ */
 export function EventsPanel({ service, events, appointments, today, online, onChanged }: EventsPanelProps) {
+  const canManage = service.permissions.manageEvents;
   const [view, setView] = useState<EventView>("upcoming_active");
   const [editing, setEditing] = useState<AdminEvent | "new" | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -81,11 +85,17 @@ export function EventsPanel({ service, events, appointments, today, online, onCh
           <h2 id="ris-titulo" className="text-2xl font-bold text-neutral-950">
             Recebimentos Itinerantes
           </h2>
-          <p className="text-base text-neutral-800">Desativar tira o RI da agenda dos produtores sem apagar o histórico.</p>
+          <p className="text-base text-neutral-800">
+            {canManage
+              ? "Desativar tira o RI da agenda dos produtores sem apagar o histórico."
+              : "Consulta dos RIs e da carga prevista. Criar, editar e desativar RIs é com o Gestor ARISBA."}
+          </p>
         </div>
-        <button type="button" onClick={() => setEditing("new")} disabled={!online} className={`${primaryButton} w-full sm:w-auto`}>
-          + Novo RI
-        </button>
+        {canManage && (
+          <button type="button" onClick={() => setEditing("new")} disabled={!online} className={`${primaryButton} w-full sm:w-auto`}>
+            + Novo RI
+          </button>
+        )}
       </div>
 
       <label className="flex flex-col gap-1 text-base font-semibold text-neutral-950 sm:max-w-xs">
@@ -163,26 +173,28 @@ export function EventsPanel({ service, events, appointments, today, online, onCh
                     </span>
                   )}
                 </p>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <button type="button" onClick={() => setEditing(event)} disabled={!online} className={secondaryButton}>
-                    Editar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void toggleActive(event)}
-                    disabled={!online || busyId === event.id}
-                    className={event.is_active ? dangerButton : primaryButton}
-                  >
-                    {busyId === event.id ? "Salvando…" : event.is_active ? "Desativar" : "Reativar"}
-                  </button>
-                </div>
+                {canManage && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <button type="button" onClick={() => setEditing(event)} disabled={!online} className={secondaryButton}>
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void toggleActive(event)}
+                      disabled={!online || busyId === event.id}
+                      className={event.is_active ? dangerButton : primaryButton}
+                    >
+                      {busyId === event.id ? "Salvando…" : event.is_active ? "Desativar" : "Reativar"}
+                    </button>
+                  </div>
+                )}
               </li>
             );
           })}
         </ul>
       )}
 
-      {editing && (
+      {canManage && editing && (
         <EventFormDialog
           service={service}
           event={editing === "new" ? null : editing}

@@ -1,5 +1,13 @@
-/** Perfis de acesso do app. */
-export type UserRole = "producer" | "arisba_admin";
+/**
+ * Perfis de acesso do app (ADR 0002):
+ * - `producer`: Produtor;
+ * - `arisba_admin`: Gestor ARISBA (tudo do Operador + RIs e CSV);
+ * - `arisba_operator`: Operador ARISBA (Agendamentos e Check-in).
+ */
+export type UserRole = "producer" | "arisba_admin" | "arisba_operator";
+
+/** Papéis da equipe ARISBA (acessam o `/admin`). */
+export type StaffRole = Exclude<UserRole, "producer">;
 
 /** Semáforo de urgência do prazo de devolução. */
 export type UrgencyStatus = "verde" | "amarelo" | "vermelho" | "vencido";

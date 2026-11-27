@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type KeyboardEvent } from "react";
+import type { StaffRole } from "@/domain/types";
 import { useOnlineStatus } from "@/lib/offline/use-online-status";
 import { Notice, secondaryButton } from "./admin-ui";
 import { AppointmentsPanel } from "./appointments-panel";
@@ -18,9 +19,9 @@ const TABS: { key: Tab; label: string }[] = [
  * Painel operacional da ARISBA. Só online: os dados (inclusive de produtores)
  * ficam apenas em memória, nunca no IndexedDB nem no cache do Service Worker.
  */
-export function AdminDashboard() {
+export function AdminDashboard({ role }: { role: StaffRole }) {
   const online = useOnlineStatus();
-  const { state, service, refresh, applyAppointment } = useAdmin();
+  const { state, service, refresh, applyAppointment } = useAdmin(role);
   const [tab, setTab] = useState<Tab>("appointments");
 
   /** Padrão ARIA de abas: setas, Home e End trocam de aba e levam o foco junto. */

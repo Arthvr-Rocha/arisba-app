@@ -1,3 +1,4 @@
+import { isArisbaStaff } from "@/domain/roles";
 import type { UserRole } from "@/domain/types";
 
 /**
@@ -59,7 +60,7 @@ export function isProfileComplete(profile: { name: string; municipality: string 
 
 /** Página inicial de cada perfil. Sem role conhecido, trata como produtor. */
 export function homePathFor(role: UserRole | null | undefined, profileComplete: boolean): string {
-  if (role === "arisba_admin") return "/admin";
+  if (isArisbaStaff(role)) return "/admin";
   return profileComplete ? "/inicio" : "/onboarding";
 }
 
@@ -90,8 +91,8 @@ export function resolveAuthRedirect({
   if (pathname === "/" || pathname === "/login") return home;
   if (isPublicPath(pathname)) return null;
 
-  if (role === "arisba_admin") {
-    // Admin fica no painel; rotas do produtor (inclui /onboarding) levam a /admin.
+  if (isArisbaStaff(role)) {
+    // Gestor e Operador ARISBA ficam no painel; rotas do produtor (inclui /onboarding) levam a /admin.
     return isAdminPath(pathname) ? null : home;
   }
 

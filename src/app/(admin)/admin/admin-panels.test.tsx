@@ -9,7 +9,9 @@ import { EventsPanel } from "./events-panel";
 import { MunicipalityPicker } from "./municipality-picker";
 
 /** Fumaça de renderização (SSR): os painéis montam com dados reais de exemplo, sem erro de runtime. */
-const service = new AdminService({} as AdminRemoteRepository, { now: () => new Date("2026-12-01T15:00:00Z") });
+const now = () => new Date("2026-12-01T15:00:00Z");
+const service = new AdminService({} as AdminRemoteRepository, { role: "arisba_admin", now });
+const operatorService = new AdminService({} as AdminRemoteRepository, { role: "arisba_operator", now });
 
 const events = [adminEvent(), adminEvent({ id: EVENT_UNA, municipality: "Una", location_name: "Sindicato Rural", is_active: false })];
 const appointments = [
@@ -35,6 +37,7 @@ describe("painéis do /admin (SSR)", () => {
     expect(html).toContain("Unidade Fixa (Ilhéus-BA)");
     expect(html).toContain("Realizar check-in");
     expect(html).toContain("Desfazer check-in");
+    expect(html).toContain("Cancelar agendamento");
     expect(html).toContain('href="tel:+5573999329734"');
     expect(html).toContain("Check-in em 10/12/2026 10:45 (horário da Bahia)");
     // Total sem cancelados: 3 agendamentos ativos × 13 embalagens.
@@ -59,6 +62,31 @@ describe("painéis do /admin (SSR)", () => {
     expect(html).toContain("08:00 às 12:00");
     expect(html).toMatch(/<strong>2<\/strong> agendamentos ativos/);
     expect(html).not.toMatch(/Excluir|Apagar/);
+  });
+
+  it("Operador ARISBA: vê Agendamentos com Check-in, mas sem cancelar, sem CSV e sem ações de RI", () => {
+    const appointmentsHtml = renderToStaticMarkup(
+      <AppointmentsPanel
+        service={operatorService}
+        events={events}
+        appointments={appointments}
+        today="2026-12-01"
+        online
+        onAppointmentChanged={() => undefined}
+      />,
+    );
+    expect(appointmentsHtml).toContain("Realizar check-in");
+    expect(appointmentsHtml).toContain("Desfazer check-in");
+    expect(appointmentsHtml).not.toContain("Exportar CSV");
+    expect(appointmentsHtml).not.toContain("Cancelar agendamento");
+
+    const eventsHtml = renderToStaticMarkup(
+      <EventsPanel service={operatorService} events={events} appointments={appointments} today="2026-12-01" online onChanged={async () => undefined} />,
+    );
+    expect(eventsHtml).toContain("Parque de Exposições");
+    expect(eventsHtml).toMatch(/<strong>2<\/strong> agendamentos ativos/);
+    expect(eventsHtml).toContain("é com o Gestor ARISBA");
+    expect(eventsHtml).not.toMatch(/Novo RI|>Editar<|>Desativar<|>Reativar</);
   });
 
   it("offline: ações bloqueadas", () => {

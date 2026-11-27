@@ -25,14 +25,18 @@ function allMatches(pattern: RegExp): RegExpExecArray[] {
   return [...sql.matchAll(pattern)];
 }
 
-/** Cabeçalho + corpo de `create [or replace] function public.<name>(<params>) ... as $$ ... $$`. */
+/**
+ * Cabeçalho + corpo de `create [or replace] function public.<name>(<params>) ... as $$ ... $$`.
+ * Com `create or replace` em mais de uma migration, vale a ÚLTIMA (a que fica no banco).
+ */
 function functionDefinition(name: string): string {
-  const match = new RegExp(`create (?:or replace )?function public\\.${name}\\(([^)]*)\\)(.*?)\\$\\$(.*?)\\$\\$`).exec(sql);
+  const matches = [...sql.matchAll(new RegExp(`create (?:or replace )?function public\\.${name}\\(([^)]*)\\)(.*?)\\$\\$(.*?)\\$\\$`, "g"))];
+  const match = matches.at(-1);
   if (!match) throw new Error(`Função public.${name} não encontrada nas migrations`);
   return `${match[2] ?? ""} ${match[3] ?? ""}`;
 }
 
-/** Funções `create function public.<nome>(...)` declaradas SECURITY DEFINER (com ou sem parâmetros). */
+/** Funções `create function public.<nome>(...)` declaradas SECURITY DEFINER (com ou sem parâmetros). Lista fechada no teste. */
 const securityDefinerFunctions = allMatches(/create (?:or replace )?function public\.(\w+)\(([^)]*)\)(.*?)\$\$/g)
   .filter((m) => (m[3] ?? "").includes("security definer"))
   .map((m) => ({ name: m[1] ?? "", header: m[3] ?? "" }));
@@ -41,22 +45,56 @@ interface Policy {
   name: string;
   table: string;
   command: string;
+  /** Resto da declaração (`to ... using (...) with check (...)`). */
+  body: string;
 }
 
 const policies: Policy[] = allMatches(
-  /create policy (\w+) on ([\w.]+)(?: as \w+)?(?: for (select|insert|update|delete|all))?/g,
-).map((m) => ({ name: m[1] ?? "", table: m[2] ?? "", command: m[3] ?? "all" }));
+  /create policy (\w+) on ([\w.]+)(?: as \w+)?(?: for (select|insert|update|delete|all))?([^;]*);/g,
+).map((m) => ({ name: m[1] ?? "", table: m[2] ?? "", command: m[3] ?? "all", body: m[4] ?? "" }));
+
+/**
+ * Policies que ficam no banco depois de todas as migrations, em ordem:
+ * `create policy` acrescenta, `drop policy [if exists]` remove (mesmo nome + tabela).
+ */
+const effectivePolicies: Policy[] = (() => {
+  const result = new Map<string, Policy>();
+  const statements = allMatches(
+    /(create|drop) policy (?:if exists )?(\w+) on ([\w.]+)(?: as \w+)?(?: for (select|insert|update|delete|all))?([^;]*);/g,
+  );
+  for (const m of statements) {
+    const key = `${m[3] ?? ""}.${m[2] ?? ""}`;
+    if (m[1] === "drop") result.delete(key);
+    else result.set(key, { name: m[2] ?? "", table: m[3] ?? "", command: m[4] ?? "all", body: m[5] ?? "" });
+  }
+  return [...result.values()];
+})();
+
+function effectivePoliciesOn(table: string, command?: string): Policy[] {
+  return effectivePolicies.filter((p) => p.table === `public.${table}` && (command === undefined || p.command === command));
+}
 
 const createdTables = allMatches(/create table public\.(\w+)/g).map((m) => m[1]);
 
 describe("migrations: arquivos", () => {
-  it("existem as migrations do D03 (+ GRANTs explícitos) em ordem", () => {
+  it("existem as migrations (D03, GRANTs, D09, papel Operador) em ordem", () => {
     expect(migrationFiles).toEqual([
       "202611240001_initial_schema.sql",
       "202611240002_rls_and_storage.sql",
       "202611250001_explicit_grants.sql",
       "202611250002_upsert_push_subscription.sql",
+      "202611270001_add_arisba_operator_role.sql",
+      "202611270002_arisba_staff_policies.sql",
     ]);
+  });
+
+  it("ALTER TYPE ... ADD VALUE fica sozinho na sua migration (valor novo não pode ser usado na mesma transação)", () => {
+    const raw = readFileSync(`${MIGRATIONS_DIR}202611270001_add_arisba_operator_role.sql`, "utf8")
+      .replace(/--[^\n]*/g, " ")
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .trim();
+    expect(raw).toBe("alter type public.user_role add value if not exists 'arisba_operator';");
   });
 });
 
@@ -114,11 +152,18 @@ describe("migrations: tabelas e tipos", () => {
     expect(covered).toBe(true);
   });
 
-  it.each(Object.entries(Constants.public.Enums))("enum %s igual ao SQL", (enumName, values) => {
+  it.each(Object.entries(Constants.public.Enums))("enum %s igual ao SQL (create type + alter type add value)", (enumName, values) => {
     const match = new RegExp(`create type public\\.${enumName} as enum \\(([^)]*)\\)`).exec(sql);
     expect(match, `enum ${enumName} ausente no SQL`).not.toBeNull();
-    const sqlValues = (match?.[1] ?? "").split(",").map((v) => v.trim().replace(/'/g, ""));
-    expect(sqlValues).toEqual([...values]);
+    const created = (match?.[1] ?? "").split(",").map((v) => v.trim().replace(/'/g, ""));
+    // ADD VALUE sem BEFORE/AFTER acrescenta no fim, na ordem das migrations.
+    const added = allMatches(
+      new RegExp(`alter type public\\.${enumName} add value (?:if not exists )?'(\\w+)'( before| after)?`, "g"),
+    ).map((m) => {
+      expect(m[2], `ADD VALUE com BEFORE/AFTER em ${enumName}: ajuste este teste`).toBeUndefined();
+      return m[1] ?? "";
+    });
+    expect([...created, ...added]).toEqual([...values]);
   });
 
   it("due_date é coluna gerada emission_date + 365", () => {
@@ -162,6 +207,52 @@ describe("migrations: RLS", () => {
     expect(commands).not.toContain("all");
   });
 
+  it("profiles: staff (Gestor ou Operador) lê todos; nenhuma policy efetiva só de Gestor", () => {
+    const select = effectivePoliciesOn("profiles", "select");
+    expect(select.map((p) => p.name).sort()).toEqual(["profiles_select_own", "profiles_select_staff"]);
+    expect(select.find((p) => p.name === "profiles_select_staff")?.body).toContain("using (public.is_arisba_staff())");
+    expect(effectivePoliciesOn("profiles").some((p) => p.body.includes("is_arisba_admin"))).toBe(false);
+  });
+
+  it("appointments: staff lê todos e faz/desfaz Check-in (UPDATE com using + with check)", () => {
+    expect(effectivePoliciesOn("appointments", "select").map((p) => p.name).sort()).toEqual([
+      "appointments_select_own",
+      "appointments_select_staff",
+    ]);
+    expect(effectivePoliciesOn("appointments", "update").map((p) => p.name).sort()).toEqual([
+      "appointments_update_own_cancel",
+      "appointments_update_staff",
+    ]);
+    const update = effectivePoliciesOn("appointments", "update").find((p) => p.name === "appointments_update_staff");
+    expect(update?.body).toContain("using (public.is_arisba_staff()) with check (public.is_arisba_staff())");
+    expect(effectivePoliciesOn("appointments").some((p) => p.body.includes("is_arisba_admin"))).toBe(false);
+  });
+
+  it("receiving_events: staff lê todos (inclusive inativos); escrita só do Gestor", () => {
+    expect(effectivePoliciesOn("receiving_events", "select").map((p) => p.name).sort()).toEqual([
+      "receiving_events_select_active",
+      "receiving_events_select_staff",
+    ]);
+    expect(effectivePoliciesOn("receiving_events", "select").find((p) => p.name === "receiving_events_select_staff")?.body).toContain(
+      "using (public.is_arisba_staff())",
+    );
+
+    const writes = effectivePoliciesOn("receiving_events").filter((p) => p.command !== "select");
+    expect(writes.map((p) => p.command).sort()).toEqual(["delete", "insert", "update"]);
+    for (const policy of writes) {
+      expect(policy.body, policy.name).not.toContain("is_arisba_staff");
+      expect(policy.body, policy.name).toMatch(/(using|with check) \(public\.is_arisba_admin\(\)\)/);
+    }
+    expect(writes.find((p) => p.command === "update")?.body).toContain(
+      "using (public.is_arisba_admin()) with check (public.is_arisba_admin())",
+    );
+  });
+
+  it("nenhuma policy efetiva dá escrita ao Operador fora de appointments", () => {
+    const staffWrites = effectivePolicies.filter((p) => p.command !== "select" && p.body.includes("is_arisba_staff"));
+    expect(staffWrites.map((p) => `${p.table}.${p.name}`)).toEqual(["public.appointments.appointments_update_staff"]);
+  });
+
   it("produtor só atualiza agendamento de 'scheduled' para 'cancelled'", () => {
     expect(sql).toMatch(
       /create policy appointments_update_own_cancel on public\.appointments for update to authenticated using \(user_id = \(select auth\.uid\(\)\) and status = 'scheduled'\) with check \(user_id = \(select auth\.uid\(\)\) and status = 'cancelled'\)/,
@@ -177,6 +268,41 @@ describe("migrations: funções SECURITY DEFINER", () => {
     expect(definition).toContain("security definer");
     expect(definition).toContain("set search_path = public");
     expect(definition).toContain("role = 'arisba_admin'");
+    expect(definition).not.toContain("arisba_operator");
+  });
+
+  it("is_arisba_staff é STABLE, SECURITY DEFINER, fixa search_path = public e aceita Gestor ou Operador", () => {
+    const definition = functionDefinition("is_arisba_staff");
+    expect(definition).toContain("stable");
+    expect(definition).toContain("security definer");
+    expect(definition).toContain("set search_path = public");
+    expect(definition).toContain("where id = (select auth.uid()) and role in ('arisba_admin', 'arisba_operator')");
+    expect(sql).toMatch(/revoke execute on function public\.is_arisba_staff\(\) from public, anon;/);
+    expect(sql).toMatch(/grant execute on function public\.is_arisba_staff\(\) to authenticated, service_role;/);
+  });
+
+  it("guard_appointment_update (versão final) usa is_arisba_staff: Operador não toma 42501 no Check-in", () => {
+    const definition = functionDefinition("guard_appointment_update");
+    expect(definition).not.toContain("security definer");
+    expect(definition).toContain("if public.is_arisba_staff() then");
+    expect(definition).toContain("new.checked_in_by := (select auth.uid())");
+    expect(definition).toContain("o produtor só pode cancelar um agendamento ainda agendado.");
+  });
+
+  it("guard_appointment_update: só o Gestor cancela ou mexe em Agendamento cancelado (Operador toma 42501)", () => {
+    const definition = functionDefinition("guard_appointment_update");
+    expect(definition).toMatch(
+      /if \(old\.status = 'cancelled' or new\.status = 'cancelled'\) and not public\.is_arisba_admin\(\) then raise exception '[^']+' using errcode = '42501'/,
+    );
+    // A trava vem dentro do ramo de staff, antes do carimbo de Check-in.
+    const staffBranch = definition.indexOf("if public.is_arisba_staff() then");
+    const cancelLock = definition.indexOf("and not public.is_arisba_admin()");
+    const stamp = definition.indexOf("if new.status = 'checked_in' then");
+    expect(staffBranch).toBeGreaterThan(-1);
+    expect(cancelLock).toBeGreaterThan(staffBranch);
+    expect(stamp).toBeGreaterThan(cancelLock);
+    // is_arisba_admin só aparece nessa trava: o resto do ramo segue "é staff".
+    expect(definition.split("is_arisba_admin").length - 1).toBe(1);
   });
 
   it("handle_new_user é SECURITY DEFINER com search_path e cria perfil 'producer'", () => {
@@ -187,10 +313,11 @@ describe("migrations: funções SECURITY DEFINER", () => {
     expect(sql).toMatch(/create trigger on_auth_user_created after insert on auth\.users/);
   });
 
-  it("encontra as 3 funções SECURITY DEFINER (com e sem parâmetros)", () => {
+  it("encontra as 4 funções SECURITY DEFINER (lista fechada, com e sem parâmetros)", () => {
     expect(securityDefinerFunctions.map((f) => f.name).sort()).toEqual([
       "handle_new_user",
       "is_arisba_admin",
+      "is_arisba_staff",
       "upsert_push_subscription",
     ]);
   });

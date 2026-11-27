@@ -344,7 +344,13 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      /** "É Gestor ARISBA" (`arisba_admin`): escrita de RIs. */
       is_arisba_admin: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+      /** "É staff" (Gestor ou Operador ARISBA): Agendamentos, Check-in e leitura dos Produtores. */
+      is_arisba_staff: {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
       };
@@ -360,7 +366,7 @@ export type Database = {
       };
     };
     Enums: {
-      user_role: "producer" | "arisba_admin";
+      user_role: "producer" | "arisba_admin" | "arisba_operator";
       nfe_status: "active" | "returned";
       appointment_destination: "receiving_event" | "fixed_unit";
       appointment_status: "scheduled" | "checked_in" | "cancelled";
@@ -382,7 +388,7 @@ export type Enums<T extends keyof PublicSchema["Enums"]> = PublicSchema["Enums"]
 export const Constants = {
   public: {
     Enums: {
-      user_role: ["producer", "arisba_admin"],
+      user_role: ["producer", "arisba_admin", "arisba_operator"],
       nfe_status: ["active", "returned"],
       appointment_destination: ["receiving_event", "fixed_unit"],
       appointment_status: ["scheduled", "checked_in", "cancelled"],
