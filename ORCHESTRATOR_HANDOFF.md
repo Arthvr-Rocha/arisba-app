@@ -1,7 +1,7 @@
 # ORCHESTRATOR_HANDOFF.md — Projeto ARISBA Campo Limpo
 
 > **Instrução para o Orquestrador (Carbon / Antigravity):**
-> **Roadmap do MVP (`D01`–`D10`) concluído.** **Fase 2 — Comprovante de Devolução** (`.scratch/comprovante-devolucao/`) **implementada: tickets `01` a `08`.** Não há diff ativo. Pendências manuais na seção 5 (aplicar `202611270006` e `202611270007` no Supabase real **antes** do deploy).
+> **Roadmap do MVP (`D01`–`D10`) concluído.** **Fase 2 — Comprovante de Devolução** (`.scratch/comprovante-devolucao/`) **implementada e em produção: tickets `01` a `08`** (migrations até `202611270007` no Supabase real). Não há diff ativo. Pendências manuais na seção 5.
 > Leia primeiro o `CLAUDE.md` na raiz do projeto e siga estritamente o ciclo de execução por diff (`spec → clarify → plan → implement small diff → test → review → accept/reject → update state`).
 
 ---
@@ -32,7 +32,7 @@ Ciclo fechado por diff:
     remaining_diffs: []
 
 ### Estado do Git e Ambiente Local
-- **No GitHub (`origin/main`, push em 27/11/2026 até `4cf9a1f`):** tudo do MVP (`D01`–`D10`, `D03-hotfix`, `brand`) e da Fase 2 aceita: `F2-01` (`33b604a`), planilha `.xlsx` (`729cc39`) e `F2-02` (`4cf9a1f`).
+- **No GitHub (`origin/main`, push em 27/11/2026 até `09827a0`, mais a nota de handoff seguinte):** tudo do MVP (`D01`–`D10`, `D03-hotfix`, `brand`) e da Fase 2 aceita: `F2-01` (`33b604a`), planilha `.xlsx` (`729cc39`) e `F2-02` (`4cf9a1f`).
 - **Produção (Vercel, time "Arisbna", plano Hobby):** projeto `arisba-app` ligado ao GitHub; **cada push na `main` publica sozinho**. Endereços: `https://arisba-app-arisbna.vercel.app` (é o **Site URL** do Supabase Auth: use este para Magic Link/redefinir senha) e `https://arisba-app.vercel.app` (não está nas Redirect URLs do Supabase: login por e-mail e senha funciona; link por e-mail cai no outro endereço). Variáveis públicas `NEXT_PUBLIC_*` configuradas. Conferido em 27/11/2026 com o deploy de `69aabdc`: `/admin` carrega Agendamentos e Comprovantes.
 - **`F2-01` (papel Operador):** migrations `202611270001` e `202611270002` **aplicadas no Supabase real em 27/11/2026** (SQL Editor, execuções separadas). Conferido no banco: enum com `arisba_operator`, `is_arisba_staff()` sem EXECUTE para `anon`, trigger com "é staff" + trava de cancelamento, policies `*_staff` no lugar das `*_admin` de leitura/Check-in e escrita de RIs ainda `*_admin`. Falta trocar o papel do encarregado (seção 5).
 - **Fora do git (ignorado/não rastreado intencionalmente):** `"arisba logo.png"` (arquivo fonte original de ~760 KB na raiz), `.env.local`, `.claude/` e `supabase/.temp/` (ignorados no `.gitignore`, exceto o logo, que só fica fora do staging).
@@ -157,7 +157,7 @@ Ciclo fechado por diff:
 ## 5. Pendências Rastreadas & Tech Debt
 
 ### Checklist de Pré-produção / Validação Manual
-- [ ] **Assinaturas e verificação (tickets 08 e 06) no Supabase real:** aplicar `202611270006_receipt_signatures.sql` e `202611270007_verify_return_receipt.sql` **antes** de publicar o código novo (a RPC de Check-in muda de 5 para 7 parâmetros: app novo com banco velho, ou o contrário, quebra o Check-in). Depois: fazer um Check-in com as duas assinaturas, abrir o Comprovante na Carteira e ler o QR com a câmera de outro celular; conferir com a chave anon que `/verificar` não mostra CPF/CNPJ, nome, telefone nem Portador.
+- [x] **Assinaturas e verificação (tickets 08 e 06) no Supabase real:** `202611270006` e `202611270007` aplicadas em 27/11/2026 (uma execução, conferida por hash) e código publicado em seguida (`09827a0`, Ready na Vercel). Conferido: colunas de assinatura, só a RPC de 7 parâmetros, assinatura fora do quadro/toque recusada, `verify_return_receipt` aberta a anon com só os campos permitidos, `/admin` e `/verificar` em produção. **Ainda falta (manual):** um Check-in real com as duas assinaturas num tablet/celular e ler o QR com a câmera de outro celular. Nota: aplicar (a RPC de Check-in muda de 5 para 7 parâmetros: app novo com banco velho, ou o contrário, quebra o Check-in). Depois: fazer um Check-in com as duas assinaturas, abrir o Comprovante na Carteira e ler o QR com a câmera de outro celular; conferir com a chave anon que `/verificar` não mostra CPF/CNPJ, nome, telefone nem Portador.
 - [x] **Kg em todos os grupos no Supabase real:** `202611270005_receipt_items_kg.sql` aplicada em 27/11/2026 e conferida (aceita kg nas laváveis; validação segue sem EXECUTE para a API).
 - [ ] **Comprovante (Fase 2 · tickets 03 e 04) no Supabase real:** `202611270004_return_receipts.sql` aplicada em 27/11/2026 e conferida. Falta conferir com duas abas/aparelhos: **dois Check-ins simultâneos do mesmo Agendamento geram um só Comprovante** (o segundo recebe "já teve Check-in por… em…"); Produtor não lê Comprovante alheio nem chama a RPC.
 - [ ] **Talão:** confirmar com a gerente se as colunas sem título de "Laváveis contaminadas" são volume (se forem, migration + domínio novos antes do primeiro Comprovante real).
