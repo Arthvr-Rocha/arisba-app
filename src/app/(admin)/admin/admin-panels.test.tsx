@@ -1,9 +1,16 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { EVENT_UNA, adminAppointment, adminEvent, fixedUnitAppointment } from "@/lib/admin/admin-fixtures.test-helpers";
+import {
+  EVENT_UNA,
+  adminAppointment,
+  adminEvent,
+  adminReceipt,
+  fixedUnitAppointment,
+} from "@/lib/admin/admin-fixtures.test-helpers";
 import type { AdminRemoteRepository } from "@/lib/admin/admin-repository";
 import { AdminService } from "@/lib/admin/admin-service";
 import { AppointmentsPanel } from "./appointments-panel";
+import { CheckInDialog, GroupAdder, mergeLine } from "./check-in-dialog";
 import { EventFormDialog } from "./event-form-dialog";
 import { EventsPanel } from "./events-panel";
 import { MunicipalityPicker } from "./municipality-picker";
@@ -87,6 +94,100 @@ describe("painéis do /admin (SSR)", () => {
     expect(eventsHtml).toMatch(/<strong>2<\/strong> agendamentos ativos/);
     expect(eventsHtml).toContain("é com o Gestor ARISBA");
     expect(eventsHtml).not.toMatch(/Novo RI|>Editar<|>Desativar<|>Reativar</);
+  });
+
+  it("Check-in no formato do Talão: 3 grupos, volumes por botão, previsão e CPF/CNPJ para conferir", () => {
+    const html = renderToStaticMarkup(
+      <CheckInDialog service={service} appointment={adminAppointment()} online onDone={() => undefined} onClose={() => undefined} />,
+    );
+    expect(html).toContain("Laváveis não contaminadas");
+    expect(html).toContain("Laváveis contaminadas");
+    expect(html).toContain("Não laváveis contaminadas");
+    for (const label of ["PEAD", "COEX", "Metal", "Tampas", "Plástico flexível", "Papelão", "Tratamento de sementes"]) {
+      expect(html).toContain(label);
+    }
+    expect(html).toContain("Volume (litros)");
+    for (const volume of ["0,3", "0,5", "1", "5", "6", "10", "20", "30", "50"]) {
+      expect(html).toContain(`aria-label="${volume} L"`);
+      expect(html).toMatch(new RegExp(`aria-label="${volume} L"[^>]*>${volume}</button>`));
+    }
+    expect(html).toContain("Peso (kg)");
+    // Kg em tudo: botão Kg junto dos volumes e escolha Unidades/Kg nas contaminadas.
+    expect(html).toMatch(/aria-label="Em kg"[^>]*>Kg<\/button>/);
+    expect(html).toMatch(/role="group" aria-label="Medida"/);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Unidades<\/button>/);
+    expect(html).toContain("529.982.247-25");
+    expect(html).toMatch(/Previsão do Produtor: laváveis <strong>10<\/strong>/);
+    expect(html).toContain("Quem entregou não é o Produtor? (Portador)");
+    expect(html).not.toMatch(/<details[^>]*open/);
+    // Sem linhas, não dá para confirmar.
+    expect(html).toMatch(/<button type="submit" disabled=""[^>]*>Confirmar Check-in e emitir Comprovante/);
+  });
+
+  it("linhas adicionadas aparecem logo abaixo do próprio grupo, com Remover", () => {
+    const html = renderToStaticMarkup(
+      <GroupAdder
+        group="lavavel_nao_contaminada"
+        lines={[
+          { group: "lavavel_nao_contaminada", material: "pead", volume: "1", quantity: 63 },
+          { group: "lavavel_nao_contaminada", material: "tampas", volume: "0.3", quantity: 5 },
+        ]}
+        onAdd={() => undefined}
+        onRemove={() => undefined}
+      />,
+    );
+    const adder = html.indexOf("+ Adicionar");
+    const list = html.indexOf('aria-label="Adicionado em Laváveis não contaminadas"');
+    expect(list).toBeGreaterThan(adder);
+    expect(html).toContain("PEAD 1 L — 63 un");
+    expect(html).toContain("Tampas 0,3 L — 5 un");
+    expect(html).toContain('aria-label="Remover PEAD 1 L — 63 un"');
+    // Grupo vazio não mostra lista.
+    const empty = renderToStaticMarkup(
+      <GroupAdder group="lavavel_contaminada" lines={[]} onAdd={() => undefined} onRemove={() => undefined} />,
+    );
+    expect(empty).not.toContain("Adicionado em");
+  });
+
+  it("kg das laváveis soma no kg do mesmo material e convive com as unidades", () => {
+    const pead = { group: "lavavel_nao_contaminada", material: "pead", volume: "1", quantity: 63 } as const;
+    const peadKg = { group: "lavavel_nao_contaminada", material: "pead", kg: 10 } as const;
+    expect(mergeLine(mergeLine([pead], peadKg), { ...peadKg, kg: 2.5 })).toEqual([pead, { ...peadKg, kg: 12.5 }]);
+  });
+
+  it("mesma combinação adicionada de novo soma na linha existente", () => {
+    const pead = { group: "lavavel_nao_contaminada", material: "pead", volume: "1", quantity: 60 } as const;
+    const kg = { group: "nao_lavavel_contaminada", material: "papelao", kg: 1.1 } as const;
+    expect(mergeLine(mergeLine([pead], { ...pead, quantity: 3 }), { ...pead, volume: "5", quantity: 2 })).toEqual([
+      { ...pead, quantity: 63 },
+      { ...pead, volume: "5", quantity: 2 },
+    ]);
+    expect(mergeLine([kg], { ...kg, kg: 0.2 })).toEqual([{ ...kg, kg: 1.3 }]);
+  });
+
+  it("lista mostra o Comprovante válido (número, quem recebeu, linhas, Portador) e o cancelado", () => {
+    const withReceipt = adminAppointment({
+      id: "c1",
+      status: "checked_in",
+      checked_in_at: "2026-12-10T13:45:00Z",
+      receipts: [
+        adminReceipt({ id: "old", receipt_number: "ARISBA-2026-000001", status: "cancelled", cancelled_at: "2026-12-10T13:40:00Z", cancelled_by_name: "Encarregado Teste" }),
+        adminReceipt({ id: "new", receipt_number: "ARISBA-2026-000002", carrier_name: "Portador Teste", carrier_document: "12.345.678-9" }),
+      ],
+    });
+    const undone = adminAppointment({
+      id: "c2",
+      receipts: [adminReceipt({ status: "cancelled", cancelled_at: "2026-12-10T14:00:00Z", cancelled_by_name: "Gerente Teste" })],
+    });
+    const html = renderToStaticMarkup(
+      <AppointmentsPanel service={service} events={events} appointments={[withReceipt, undone]} today="2026-12-01" online onAppointmentChanged={() => undefined} />,
+    );
+    expect(html).toContain("ARISBA-2026-000002</strong> · válido");
+    expect(html).toContain("Recebido por Encarregado Teste em 10/12/2026 10:45");
+    expect(html).toContain("Devolvido por Portador Teste (12.345.678-9)");
+    expect(html).toContain("PEAD 1 L — 63 un · Plástico flexível — 2 kg");
+    expect(html).toContain("Comprovante ARISBA-2026-000001 cancelado por Gerente Teste em 10/12/2026 11:00.");
+    expect(html).not.toContain("ARISBA-2026-000001</strong> · válido");
   });
 
   it("offline: ações bloqueadas", () => {

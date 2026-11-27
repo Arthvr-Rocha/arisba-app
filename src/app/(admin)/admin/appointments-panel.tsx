@@ -4,7 +4,13 @@ import { useMemo, useState } from "react";
 import { useConfirmDialog } from "@/components/confirm-dialog";
 import { phoneHref } from "@/lib/agenda/fixed-unit";
 import type { AdminService } from "@/lib/admin/admin-service";
-import type { AdminAppointment, AdminEvent, AppointmentStatus } from "@/lib/admin/admin-types";
+import {
+  currentReceipt,
+  lastCancelledReceipt,
+  type AdminAppointment,
+  type AdminEvent,
+  type AppointmentStatus,
+} from "@/lib/admin/admin-types";
 import {
   ADMIN_STATUS_LABEL,
   EMPTY_FILTERS,
@@ -23,6 +29,7 @@ import {
   type AppointmentFilters,
 } from "@/lib/admin/admin-view";
 import { XLSX_MIME_TYPE } from "@/lib/admin/xlsx";
+import { describeLine, sortLines } from "@/domain/receiving-groups";
 import { formatIsoDateBR } from "@/lib/nfe/deadline-view";
 import { Notice, StatusBadge, dangerButton, labelClass, primaryButton, secondaryButton } from "./admin-ui";
 import { CheckInDialog } from "./check-in-dialog";
@@ -53,6 +60,40 @@ function downloadSpreadsheet(content: Uint8Array<ArrayBuffer>, filename: string)
   } finally {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+}
+
+/** Comprovante do Agendamento: número, quem recebeu, linhas e Portador; ou o último cancelado. */
+function ReceiptSummary({ appointment }: { appointment: AdminAppointment }) {
+  const receipt = currentReceipt(appointment);
+  if (receipt) {
+    const issuedAt = formatBahiaDateTime(receipt.issued_at);
+    return (
+      <div className="flex flex-col gap-1 rounded-lg border-2 border-green-800 bg-green-50 p-3 text-base text-neutral-950">
+        <p>
+          Comprovante <strong className="tabular-nums">{receipt.receipt_number}</strong> · válido
+        </p>
+        <p className="text-sm text-neutral-900">
+          Recebido por {receipt.issued_by_name}
+          {issuedAt ? ` em ${issuedAt}` : ""}
+          {receipt.carrier_name
+            ? ` · Devolvido por ${receipt.carrier_name}${receipt.carrier_document ? ` (${receipt.carrier_document})` : ""}`
+            : ""}
+        </p>
+        <p className="text-sm text-neutral-900">{sortLines(receipt.items).map(describeLine).join(" · ")}</p>
+        {receipt.notes && <p className="text-sm text-neutral-900">Obs. do Check-in: {receipt.notes}</p>}
+      </div>
+    );
+  }
+  const cancelled = lastCancelledReceipt(appointment);
+  if (!cancelled) return null;
+  const cancelledAt = formatBahiaDateTime(cancelled.cancelled_at);
+  return (
+    <p className="text-sm text-neutral-800">
+      Comprovante {cancelled.receipt_number} cancelado
+      {cancelled.cancelled_by_name ? ` por ${cancelled.cancelled_by_name}` : ""}
+      {cancelledAt ? ` em ${cancelledAt}` : ""}.
+    </p>
+  );
 }
 
 function SummaryCard({ label, value, hint }: { label: string; value: number; hint?: string }) {
@@ -102,12 +143,32 @@ export function AppointmentsPanel({ service, events, appointments, today, online
   }
 
   async function undoCheckIn(appointment: AdminAppointment) {
+    const receipt = currentReceipt(appointment);
     const proceed = await confirm({
       title: "Desfazer o check-in?",
-      message: `O agendamento de ${appointment.producer?.name || "produtor"} volta para Agendado e o carimbo de entrega é apagado. Os volumes ajustados no check-in ficam.`,
+      message:
+        `O agendamento de ${appointment.producer?.name || "produtor"} volta para Agendado` +
+        (receipt
+          ? ` e o Comprovante ${receipt.receipt_number} fica CANCELADO (não é apagado). Um novo Check-in emite outro Comprovante, com número novo.`
+          : "."),
       confirmLabel: "Desfazer check-in",
     });
-    if (proceed) await runAction(appointment, () => service.undoCheckIn(appointment), "Check-in desfeito.");
+    if (!proceed) return;
+    setBusyId(appointment.id);
+    setMessage(null);
+    const result = await service.undoCheckIn(appointment);
+    setBusyId(null);
+    if (result.ok) {
+      onAppointmentChanged(result.data.appointment);
+      setMessage({
+        tone: "success",
+        text: result.data.cancelledReceiptNumber
+          ? `Check-in desfeito. Comprovante ${result.data.cancelledReceiptNumber} cancelado.`
+          : "Check-in desfeito.",
+      });
+    } else {
+      setMessage({ tone: "error", text: result.message });
+    }
   }
 
   async function cancel(appointment: AdminAppointment) {
@@ -230,7 +291,7 @@ export function AppointmentsPanel({ service, events, appointments, today, online
           <SummaryCard label="Check-in realizado" value={summary.counts.checked_in} />
           <SummaryCard label="Cancelados" value={summary.counts.cancelled} />
         </div>
-        <p className="text-sm font-semibold text-neutral-800">Volumes previstos/entregues (sem os cancelados):</p>
+        <p className="text-sm font-semibold text-neutral-800">Previsão dos Produtores (sem os cancelados), para dimensionar caminhão e equipe:</p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <SummaryCard label="Laváveis" value={summary.volumes.lavaveis} />
           <SummaryCard label="Não laváveis" value={summary.volumes.nao_lavaveis} />
@@ -278,12 +339,13 @@ export function AppointmentsPanel({ service, events, appointments, today, online
                 </div>
 
                 <p className="text-base tabular-nums text-neutral-950">
-                  Laváveis <strong>{volumes.lavaveis}</strong> · Não laváveis <strong>{volumes.nao_lavaveis}</strong> · Tampas/secundárias{" "}
+                  <span className="text-neutral-800">Previsto: </span>Laváveis <strong>{volumes.lavaveis}</strong> · Não laváveis <strong>{volumes.nao_lavaveis}</strong> · Tampas/secundárias{" "}
                   <strong>{volumes.tampas_secundarias}</strong> · Total{" "}
                   <strong>{volumes.lavaveis + volumes.nao_lavaveis + volumes.tampas_secundarias}</strong>
                 </p>
                 {appointment.notes && <p className="text-base text-neutral-800">Obs.: {appointment.notes}</p>}
                 {checkedInAt && <p className="text-sm font-semibold text-green-900">Check-in em {checkedInAt} (horário da Bahia)</p>}
+                <ReceiptSummary appointment={appointment} />
 
                 {appointment.status === "scheduled" && (
                   <div className={`grid grid-cols-1 gap-2 ${canCancel ? "sm:grid-cols-2" : "sm:max-w-xs"}`}>
@@ -323,10 +385,13 @@ export function AppointmentsPanel({ service, events, appointments, today, online
           service={service}
           appointment={checkingIn}
           online={online}
-          onDone={(updated) => {
+          onDone={({ appointment: updated, receiptNumber }) => {
             setCheckingIn(null);
             onAppointmentChanged(updated);
-            setMessage({ tone: "success", text: `Check-in de ${updated.producer?.name || "produtor"} registrado.` });
+            setMessage({
+              tone: "success",
+              text: `Check-in de ${updated.producer?.name || "produtor"} registrado. Comprovante ${receiptNumber} emitido.`,
+            });
           }}
           onClose={() => setCheckingIn(null)}
         />

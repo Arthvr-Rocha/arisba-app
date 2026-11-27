@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { StaffRole } from "@/domain/types";
 import type { RemoteFailureKind, RemoteResult } from "@/lib/offline/nfe-repository";
-import { adminAppointment, adminEvent } from "./admin-fixtures.test-helpers";
+import { adminAppointment, adminEvent, adminReceipt } from "./admin-fixtures.test-helpers";
 import type {
   AdminRemoteRepository,
   AppointmentAdminPatch,
+  CheckInPayload,
+  CheckInRpcResult,
   ReceivingEventPatch,
   ReceivingEventPayload,
+  UndoCheckInRpcResult,
 } from "./admin-repository";
-import { ADMIN_MESSAGES, AdminService, parseVolumeInput } from "./admin-service";
+import { ADMIN_MESSAGES, AdminService, alreadyCheckedInMessage, type CheckInInput } from "./admin-service";
 import type { AdminAppointment, AdminEvent, AppointmentStatus } from "./admin-types";
 import { EMPTY_EVENT_FORM, eventToFormValues, type EventFormValues } from "./admin-view";
 
@@ -23,6 +26,11 @@ class FakeAdminRemote implements AdminRemoteRepository {
   inserted: ReceivingEventPayload[] = [];
   eventPatches: ReceivingEventPatch[] = [];
   appointmentPatches: AppointmentAdminPatch[] = [];
+  checkIns: CheckInPayload[] = [];
+  undos: string[] = [];
+  receiptSeq = 0;
+  /** Simula o 22023 do servidor (linhas recusadas). */
+  invalidMessage: string | null = null;
 
   private fail(): { ok: false; kind: RemoteFailureKind; message: string } | null {
     return this.failWith ? { ok: false, kind: this.failWith, message: "falha simulada" } : null;
@@ -78,6 +86,75 @@ class FakeAdminRemote implements AdminRemoteRepository {
     this.appointments.set(id, updated);
     return { ok: true, data: updated };
   }
+
+  /** Imita a RPC check_in_appointment (trava, conflito, emissão, previsão intacta). */
+  async checkIn(appointmentId: string, payload: CheckInPayload): Promise<RemoteResult<CheckInRpcResult>> {
+    const failure = this.fail();
+    if (failure) return failure;
+    if (this.invalidMessage) return { ok: true, data: { ok: false, reason: "invalid", message: this.invalidMessage } };
+    this.checkIns.push(payload);
+    const current = this.appointments.get(appointmentId);
+    if (!current) return { ok: true, data: { ok: false, reason: "not_found" } };
+    if (current.status === "checked_in") {
+      const name = current.receipts.find((r) => r.status === "valid")?.issued_by_name ?? "outro aparelho";
+      return { ok: true, data: { ok: false, reason: "already_checked_in", checkedInByName: name, checkedInAt: current.checked_in_at } };
+    }
+    if (current.status !== "scheduled") return { ok: true, data: { ok: false, reason: "not_scheduled" } };
+    this.receiptSeq += 1;
+    const receiptNumber = `ARISBA-2026-${String(this.receiptSeq).padStart(6, "0")}`;
+    this.appointments.set(appointmentId, {
+      ...current,
+      status: "checked_in",
+      checked_in_at: NOW.toISOString(),
+      checked_in_by: "operador",
+      receipts: [
+        ...current.receipts,
+        adminReceipt({
+          id: `r-${this.receiptSeq}`,
+          receipt_number: receiptNumber,
+          items: payload.lines,
+          carrier_name: payload.carrierName,
+          carrier_document: payload.carrierDocument,
+          notes: payload.notes,
+        }),
+      ],
+    });
+    return { ok: true, data: { ok: true, receiptNumber } };
+  }
+
+  /** Imita a RPC undo_check_in. */
+  async undoCheckIn(appointmentId: string): Promise<RemoteResult<UndoCheckInRpcResult>> {
+    const failure = this.fail();
+    if (failure) return failure;
+    this.undos.push(appointmentId);
+    const current = this.appointments.get(appointmentId);
+    if (!current) return { ok: true, data: { ok: false, reason: "not_found" } };
+    if (current.status !== "checked_in") return { ok: true, data: { ok: false, reason: "not_checked_in" } };
+    const valid = current.receipts.find((r) => r.status === "valid");
+    this.appointments.set(appointmentId, {
+      ...current,
+      status: "scheduled",
+      checked_in_at: null,
+      checked_in_by: null,
+      receipts: current.receipts.map((r) =>
+        r.status === "valid" ? { ...r, status: "cancelled", cancelled_at: NOW.toISOString(), cancelled_by_name: "Encarregado Teste" } : r,
+      ),
+    });
+    return { ok: true, data: { ok: true, cancelledReceiptNumber: valid?.receipt_number ?? null } };
+  }
+
+  async getAppointment(appointmentId: string): Promise<RemoteResult<AdminAppointment | null>> {
+    return this.fail() ?? { ok: true, data: this.appointments.get(appointmentId) ?? null };
+  }
+}
+
+const LINES: CheckInInput["lines"] = [
+  { group: "lavavel_nao_contaminada", material: "pead", volume: "1", quantity: 63 },
+  { group: "nao_lavavel_contaminada", material: "plastico_flexivel", kg: 2 },
+];
+
+function checkInInput(overrides: Partial<CheckInInput> = {}): CheckInInput {
+  return { lines: LINES, carrierName: "", carrierDocument: "", notes: "", ...overrides };
 }
 
 function setup(role: StaffRole = "arisba_admin") {
@@ -200,48 +277,119 @@ describe("AdminService — agendamentos", () => {
     return { ...ctx, appointment };
   }
 
-  it("check-in grava volumes reais e notas; o banco carimba data e operador", async () => {
+  it("Check-in emite o Comprovante e devolve o número; a previsão do Produtor não muda", async () => {
     const { remote, service, appointment } = withAppointment();
-    const result = await service.checkIn(appointment, {
-      volumes: { lavaveis: 12, nao_lavaveis: 0, tampas_secundarias: 3 },
-      notes: "  2 a mais que o previsto ",
-    });
+    const result = await service.checkIn(appointment, checkInInput({ notes: "  2 a mais que o previsto " }));
     expect(result.ok).toBe(true);
-    expect(remote.appointmentPatches).toEqual([
-      { status: "checked_in", vol_lavaveis: 12, vol_nao_lavaveis: 0, vol_tampas_secundarias: 3, notes: "2 a mais que o previsto" },
-    ]);
-    expect(remote.appointmentPatches[0]).not.toHaveProperty("user_id");
-    expect(remote.appointmentPatches[0]).not.toHaveProperty("checked_in_at");
-    if (result.ok) expect(result.data.checked_in_at).toBe(NOW.toISOString());
+    if (!result.ok) return;
+    expect(result.data.receiptNumber).toBe("ARISBA-2026-000001");
+    expect(result.data.appointment.status).toBe("checked_in");
+    expect(result.data.appointment.receipts.map((r) => r.receipt_number)).toEqual(["ARISBA-2026-000001"]);
+    expect(remote.checkIns).toEqual([{ lines: LINES, carrierName: null, carrierDocument: null, notes: "2 a mais que o previsto" }]);
+    // Nenhum UPDATE direto: previsão (vol_*) e notas do Produtor intactas.
+    expect(remote.appointmentPatches).toEqual([]);
+    const stored = remote.appointments.get(appointment.id);
+    expect([stored?.vol_lavaveis, stored?.vol_nao_lavaveis, stored?.vol_tampas_secundarias, stored?.notes]).toEqual([10, 2, 1, null]);
   });
 
-  it("bloqueia volume total zero e valores não inteiros", async () => {
+  it("Portador: nome e documento vão aparados; documento sem nome é recusado", async () => {
     const { remote, service, appointment } = withAppointment();
-    const zero = await service.checkIn(appointment, { volumes: { lavaveis: 0, nao_lavaveis: 0, tampas_secundarias: 0 }, notes: "" });
-    expect(zero.ok === false && zero.fieldErrors.volumes).toBe("Informe ao menos uma embalagem.");
-    const fraction = await service.checkIn(appointment, { volumes: { lavaveis: 1.5, nao_lavaveis: 0, tampas_secundarias: 0 }, notes: "" });
-    expect(fraction.ok === false && fraction.fieldErrors.volumes).toBe(ADMIN_MESSAGES.volumeInteger);
-    const typed = await service.checkIn(appointment, {
-      volumes: { lavaveis: parseVolumeInput("abc"), nao_lavaveis: 0, tampas_secundarias: 0 },
-      notes: "",
-    });
-    expect(typed.ok).toBe(false);
-    expect(remote.appointmentPatches).toHaveLength(0);
+    const noName = await service.checkIn(appointment, checkInInput({ carrierDocument: "000.000.000-00" }));
+    expect(noName).toMatchObject({ ok: false, fieldErrors: { carrier: ADMIN_MESSAGES.carrierNameRequired } });
+    const ok = await service.checkIn(appointment, checkInInput({ carrierName: "  Fulano de Tal ", carrierDocument: " 12.345.678-9 " }));
+    expect(ok.ok).toBe(true);
+    expect(remote.checkIns[0]).toMatchObject({ carrierName: "Fulano de Tal", carrierDocument: "12.345.678-9" });
   });
 
-  it("check-in só de agendamento Agendado", async () => {
+  it("sem linhas, duplicada ou peso inválido: recusa antes de chamar o servidor", async () => {
+    const { remote, service, appointment } = withAppointment();
+    expect(await service.checkIn(appointment, checkInInput({ lines: [] }))).toMatchObject({
+      ok: false,
+      fieldErrors: { lines: "Adicione ao menos uma linha com o que chegou." },
+    });
+    const first = LINES[0];
+    if (!first) throw new Error("fixture");
+    expect((await service.checkIn(appointment, checkInInput({ lines: [first, first] }))).ok).toBe(false);
+    expect(
+      (await service.checkIn(appointment, checkInInput({ lines: [{ group: "nao_lavavel_contaminada", material: "papelao", kg: 1.234 }] }))).ok,
+    ).toBe(false);
+    expect(remote.checkIns).toEqual([]);
+  });
+
+  it("outro aparelho já fez o Check-in: 'já teve Check-in por <nome> em <hora>', nada gravado", async () => {
+    const { remote, service, appointment } = withAppointment();
+    remote.appointments.set(appointment.id, {
+      ...appointment,
+      status: "checked_in",
+      checked_in_at: "2026-12-10T13:45:00Z",
+      receipts: [adminReceipt({ issued_by_name: "Gerente Teste" })],
+    });
+    const result = await service.checkIn(appointment, checkInInput());
+    expect(result).toEqual({ ok: false, message: alreadyCheckedInMessage("Gerente Teste", "2026-12-10T13:45:00Z"), fieldErrors: {} });
+    expect(alreadyCheckedInMessage("Gerente Teste", "2026-12-10T13:45:00Z")).toBe(
+      "Este agendamento já teve Check-in por Gerente Teste em 10/12/2026 10:45. Nada foi gravado: atualize a lista.",
+    );
+    expect(remote.appointments.get(appointment.id)?.receipts).toHaveLength(1);
+  });
+
+  it("servidor recusou as linhas (22023): mostra a mensagem dele no campo", async () => {
+    const { remote, service, appointment } = withAppointment();
+    remote.invalidMessage = "Linha inválida em laváveis não contaminadas.";
+    const result = await service.checkIn(appointment, checkInInput());
+    expect(result).toMatchObject({ ok: false, fieldErrors: { lines: "Linha inválida em laváveis não contaminadas." } });
+  });
+
+  it("sem internet: mensagem clara de que o Check-in precisa de conexão", async () => {
+    const { remote, service, appointment } = withAppointment();
+    remote.failWith = "retryable";
+    const result = await service.checkIn(appointment, checkInInput());
+    expect(result).toMatchObject({ ok: false, message: ADMIN_MESSAGES.checkInNoConnection });
+  });
+
+  it("Check-in só de agendamento Agendado", async () => {
     const { service, appointment } = withAppointment({ status: "cancelled" });
-    const result = await service.checkIn(appointment, { volumes: { lavaveis: 1, nao_lavaveis: 0, tampas_secundarias: 0 }, notes: "" });
+    const result = await service.checkIn(appointment, checkInInput());
     expect(result.ok === false && result.message).toBe(ADMIN_MESSAGES.notScheduled);
   });
 
-  it("desfaz check-in: volta a Agendado e o carimbo é limpo", async () => {
-    const { remote, service, appointment } = withAppointment({ status: "checked_in", checked_in_at: "2026-12-10T13:00:00Z", checked_in_by: "op" });
-    const result = await service.undoCheckIn(appointment);
-    expect(result.ok).toBe(true);
-    expect(remote.appointmentPatches).toEqual([{ status: "scheduled" }]);
-    if (result.ok) expect([result.data.status, result.data.checked_in_at, result.data.checked_in_by]).toEqual(["scheduled", null, null]);
-    expect((await service.undoCheckIn(adminAppointment())).ok === false).toBe(true);
+  it("status mudou no servidor (cancelado por outro): aviso para atualizar", async () => {
+    const { remote, service, appointment } = withAppointment();
+    remote.appointments.set(appointment.id, { ...appointment, status: "cancelled" });
+    const result = await service.checkIn(appointment, checkInInput());
+    expect(result).toEqual({ ok: false, message: ADMIN_MESSAGES.appointmentChanged, fieldErrors: {} });
+  });
+
+  it("desfazer cancela o Comprovante (sem apagar); novo Check-in emite número novo", async () => {
+    const { remote, service, appointment } = withAppointment();
+    const first = await service.checkIn(appointment, checkInInput());
+    if (!first.ok) throw new Error("check-in");
+
+    const undo = await service.undoCheckIn(first.data.appointment);
+    expect(undo.ok).toBe(true);
+    if (!undo.ok) return;
+    expect(undo.data.cancelledReceiptNumber).toBe("ARISBA-2026-000001");
+    expect(undo.data.appointment.status).toBe("scheduled");
+    expect(undo.data.appointment.receipts.map((r) => [r.receipt_number, r.status])).toEqual([["ARISBA-2026-000001", "cancelled"]]);
+
+    const again = await service.checkIn(undo.data.appointment, checkInInput());
+    expect(again.ok && again.data.receiptNumber).toBe("ARISBA-2026-000002");
+    expect(remote.appointments.get(appointment.id)?.receipts.map((r) => r.status)).toEqual(["cancelled", "valid"]);
+    expect(remote.appointmentPatches).toEqual([]);
+  });
+
+  it("desfazer recusa o que não está com Check-in (local e no servidor)", async () => {
+    const { remote, service, appointment } = withAppointment();
+    expect(await service.undoCheckIn(appointment)).toMatchObject({ ok: false, message: ADMIN_MESSAGES.notCheckedIn });
+    expect(remote.undos).toEqual([]);
+    const stale = { ...appointment, status: "checked_in" as const };
+    expect(await service.undoCheckIn(stale)).toMatchObject({ ok: false, message: ADMIN_MESSAGES.appointmentChanged });
+  });
+
+  it("se a releitura falhar depois da RPC, aplica o resultado localmente", async () => {
+    const { remote, service, appointment } = withAppointment();
+    remote.getAppointment = async () => ({ ok: false, kind: "retryable", message: "x" });
+    const result = await service.checkIn(appointment, checkInInput());
+    expect(result.ok && result.data.appointment.status).toBe("checked_in");
   });
 
   it("cancela agendado; não cancela entregue", async () => {
@@ -252,14 +400,14 @@ describe("AdminService — agendamentos", () => {
     expect(delivered.ok === false && delivered.message).toBe(ADMIN_MESSAGES.notScheduled);
   });
 
-  it("status mudou no servidor (outro operador): 0 linhas vira aviso para atualizar", async () => {
+  it("cancelar com status mudado no servidor: 0 linhas vira aviso para atualizar", async () => {
     const { remote, service, appointment } = withAppointment();
-    remote.appointments.set(appointment.id, { ...appointment, status: "cancelled" });
-    const result = await service.checkIn(appointment, { volumes: { lavaveis: 1, nao_lavaveis: 0, tampas_secundarias: 0 }, notes: "" });
+    remote.appointments.set(appointment.id, { ...appointment, status: "checked_in" });
+    const result = await service.cancelAppointment(appointment);
     expect(result).toEqual({ ok: false, message: ADMIN_MESSAGES.appointmentChanged, fieldErrors: {} });
   });
 
-  it("falha de rede no check-in", async () => {
+  it("falha de rede ao cancelar", async () => {
     const { remote, service, appointment } = withAppointment();
     remote.failWith = "retryable";
     const result = await service.cancelAppointment(appointment);
@@ -337,19 +485,17 @@ describe("AdminService — Operador ARISBA (sem ações do Gestor)", () => {
     const loaded = await service.load();
     expect(loaded.ok && loaded.data.appointments.map((a) => a.id)).toEqual(["ag-1"]);
 
-    const checked = await service.checkIn(appointment, {
-      volumes: { lavaveis: 3, nao_lavaveis: 1, tampas_secundarias: 0 },
-      notes: "",
-    });
-    expect(checked.ok && checked.data.status).toBe("checked_in");
+    const checked = await service.checkIn(appointment, checkInInput());
+    expect(checked.ok && checked.data.appointment.status).toBe("checked_in");
 
-    const undone = checked.ok ? await service.undoCheckIn(checked.data) : checked;
-    expect(undone.ok && undone.data.status).toBe("scheduled");
-    expect(remote.appointmentPatches.map((p) => p.status)).toEqual(["checked_in", "scheduled"]);
+    const undone = checked.ok ? await service.undoCheckIn(checked.data.appointment) : checked;
+    expect(undone.ok && undone.data.appointment.status).toBe("scheduled");
+    expect(remote.checkIns).toHaveLength(1);
+    expect(remote.undos).toEqual(["ag-1"]);
   });
 });
 
-describe("AdminService.load e parseVolumeInput", () => {
+describe("AdminService.load", () => {
   it("carrega RIs e agendamentos; qualquer falha vira mensagem", async () => {
     const { remote, service } = setup();
     remote.events.set("e", adminEvent({ id: "e" }));
@@ -359,10 +505,4 @@ describe("AdminService.load e parseVolumeInput", () => {
     expect(await service.load()).toEqual({ ok: false, message: ADMIN_MESSAGES.offline, fieldErrors: {} });
   });
 
-  it("campo vazio = 0; só dígitos", () => {
-    expect(parseVolumeInput("")).toBe(0);
-    expect(parseVolumeInput(" 12 ")).toBe(12);
-    expect(parseVolumeInput("-1")).toBeNaN();
-    expect(parseVolumeInput("1,5")).toBeNaN();
-  });
 });

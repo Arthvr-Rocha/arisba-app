@@ -50,17 +50,17 @@ const unaScheduled = adminAppointment({
   receiving_event_id: EVENT_UNA,
   scheduled_date: "2026-12-15",
   event: una,
-  producer: { id: "p2", name: "Ana Souza", municipality: "Una", property_name: null, phone: null },
+  producer: { id: "p2", name: "Ana Souza", municipality: "Una", property_name: null, phone: null, cpf_cnpj: null },
 });
 const fixedFromUna = fixedUnitAppointment({
   id: "a-fixa",
   scheduled_date: "2026-12-02",
-  producer: { id: "p3", name: "Carlos Lima", municipality: "Una", property_name: null, phone: "7332311234" },
+  producer: { id: "p3", name: "Carlos Lima", municipality: "Una", property_name: null, phone: "7332311234", cpf_cnpj: null },
 });
 const fixedFromIlheus = fixedUnitAppointment({
   id: "a-fixa-ilheus",
   scheduled_date: "2026-12-03",
-  producer: { id: "p4", name: "Bia Ramos", municipality: "Ilhéus", property_name: null, phone: null },
+  producer: { id: "p4", name: "Bia Ramos", municipality: "Ilhéus", property_name: null, phone: null, cpf_cnpj: null },
 });
 
 const all = [itabunaScheduled, itabunaCheckedIn, itabunaCancelled, unaScheduled, fixedFromUna, fixedFromIlheus];

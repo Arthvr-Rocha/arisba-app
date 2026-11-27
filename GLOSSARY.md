@@ -58,7 +58,7 @@ _Avoid_: Reserva, inscrição
 Uma das 3 categorias simples da previsão do Agendamento: laváveis, não laváveis, tampas e secundárias. Só previsão, em unidades; não se compara categoria a categoria com o Check-in.
 
 **Grupo de Recebimento**:
-Um dos 3 grupos do Talão em que o Check-in registra o que chegou: laváveis não contaminadas (PEAD, COEX, metal, tampas, por volume, em unidades), laváveis contaminadas (PEAD, COEX, metal, em unidades) e não laváveis contaminadas (plástico flexível, papelão, tratamento de sementes, em kg).
+Um dos 3 grupos do Talão em que o Check-in registra o que chegou: laváveis não contaminadas (PEAD, COEX, metal, tampas, em unidades por volume ou em kg), laváveis contaminadas (PEAD, COEX, metal, em unidades ou em kg) e não laváveis contaminadas (plástico flexível, papelão, tratamento de sementes, em kg).
 _Avoid_: Categoria (para o que foi recebido)
 
 **Check-in**:

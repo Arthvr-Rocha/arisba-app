@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, TablesInsert, TablesUpdate } from "@/lib/database.types";
 import { classifyRemoteError, type RemoteFailureKind, type RemoteResult } from "@/lib/offline/nfe-repository";
+import type { ReceivedLine } from "@/domain/receiving-groups";
 import type { AdminAppointment, AdminEvent, AppointmentStatus } from "./admin-types";
 
 /** Campos de RI que o painel escreve (`created_by` fica no default `auth.uid()` do banco). */
@@ -12,16 +13,32 @@ export type ReceivingEventPayload = Pick<
 export type ReceivingEventPatch = Partial<ReceivingEventPayload> & Pick<TablesUpdate<"receiving_events">, "is_active">;
 
 /**
- * Campos de agendamento que o operador pode mudar. Nunca `user_id` (o trigger
- * `guard_appointment_update` recusa) nem `checked_in_at`/`checked_in_by`
- * (carimbados pelo trigger ao entrar/sair de `checked_in`).
+ * Campos de agendamento que o painel muda por UPDATE: só cancelar (Gestor).
+ * Check-in e desfazer vão pelas RPCs (emitem/cancelam o Comprovante); a
+ * previsão (`vol_*`) nunca é sobrescrita.
  */
-export type AppointmentAdminPatch = Pick<
-  TablesUpdate<"appointments">,
-  "status" | "vol_lavaveis" | "vol_nao_lavaveis" | "vol_tampas_secundarias" | "notes"
->;
+export type AppointmentAdminPatch = Pick<TablesUpdate<"appointments">, "status">;
 
-/** Contrato do servidor para o painel (mockável nos testes). RLS: `is_arisba_admin()`. */
+export interface CheckInPayload {
+  lines: ReceivedLine[];
+  carrierName: string | null;
+  carrierDocument: string | null;
+  notes: string | null;
+}
+
+/** Resposta da RPC `check_in_appointment`. `invalid` = o servidor recusou as linhas (22023), com a mensagem dele. */
+export type CheckInRpcResult =
+  | { ok: true; receiptNumber: string }
+  | { ok: false; reason: "already_checked_in"; checkedInByName: string; checkedInAt: string | null }
+  | { ok: false; reason: "not_scheduled" | "not_found" }
+  | { ok: false; reason: "invalid"; message: string };
+
+/** Resposta da RPC `undo_check_in`. */
+export type UndoCheckInRpcResult =
+  | { ok: true; cancelledReceiptNumber: string | null }
+  | { ok: false; reason: "not_checked_in" | "not_found" };
+
+/** Contrato do servidor para o painel (mockável nos testes). RLS: `is_arisba_staff()`; RIs só `is_arisba_admin()`. */
 export interface AdminRemoteRepository {
   listEvents(): Promise<RemoteResult<AdminEvent[]>>;
   listAppointments(): Promise<RemoteResult<AdminAppointment[]>>;
@@ -37,6 +54,12 @@ export interface AdminRemoteRepository {
     expectedStatus: AppointmentStatus,
     patch: AppointmentAdminPatch,
   ): Promise<RemoteResult<AdminAppointment | null>>;
+  /** Check-in pela RPC: emite o Comprovante e marca o Agendamento (atômico). */
+  checkIn(appointmentId: string, payload: CheckInPayload): Promise<RemoteResult<CheckInRpcResult>>;
+  /** Desfaz pela RPC: cancela o Comprovante válido e volta o Agendamento. */
+  undoCheckIn(appointmentId: string): Promise<RemoteResult<UndoCheckInRpcResult>>;
+  /** Relê um Agendamento (com Produtor, RI e Comprovantes) depois de uma RPC. */
+  getAppointment(appointmentId: string): Promise<RemoteResult<AdminAppointment | null>>;
 }
 
 /** Linhas por página (o PostgREST do Supabase devolve no máximo 1000 por chamada). */
@@ -48,8 +71,39 @@ export const ADMIN_PAGE_SIZE = 1000;
  * `profiles` não tem e-mail.
  */
 export const ADMIN_APPOINTMENT_SELECT =
-  "*, producer:profiles!appointments_user_id_fkey(id, name, municipality, property_name, phone), " +
-  "event:receiving_events!appointments_receiving_event_id_fkey(id, municipality, location_name, address, event_date, start_time, end_time, is_active)";
+  "*, producer:profiles!appointments_user_id_fkey(id, name, municipality, property_name, phone, cpf_cnpj), " +
+  "event:receiving_events!appointments_receiving_event_id_fkey(id, municipality, location_name, address, event_date, start_time, end_time, is_active), " +
+  "receipts:return_receipts!return_receipts_appointment_id_fkey(id, receipt_number, status, issued_at, issued_by_name, items, carrier_name, carrier_document, notes, cancelled_at, cancelled_by_name)";
+
+type RpcJson = Record<string, unknown> | null;
+
+/** Lê a resposta jsonb da RPC de Check-in. */
+export function parseCheckInRpc(value: unknown): CheckInRpcResult {
+  const json = (value ?? null) as RpcJson;
+  if (json?.ok === true) {
+    const receipt = (json.receipt ?? {}) as Record<string, unknown>;
+    return { ok: true, receiptNumber: String(receipt.receipt_number ?? "") };
+  }
+  if (json?.reason === "already_checked_in") {
+    return {
+      ok: false,
+      reason: "already_checked_in",
+      checkedInByName: String(json.checked_in_by_name ?? "outro aparelho"),
+      checkedInAt: typeof json.checked_in_at === "string" ? json.checked_in_at : null,
+    };
+  }
+  return { ok: false, reason: json?.reason === "not_found" ? "not_found" : "not_scheduled" };
+}
+
+/** Lê a resposta jsonb da RPC de desfazer. */
+export function parseUndoRpc(value: unknown): UndoCheckInRpcResult {
+  const json = (value ?? null) as RpcJson;
+  if (json?.ok === true) {
+    const number = json.cancelled_receipt_number;
+    return { ok: true, cancelledReceiptNumber: typeof number === "string" ? number : null };
+  }
+  return { ok: false, reason: json?.reason === "not_found" ? "not_found" : "not_checked_in" };
+}
 
 function failure(error: unknown): { ok: false; kind: RemoteFailureKind; message: string } {
   const message = (error as { message?: string } | null)?.message ?? "Erro desconhecido";
@@ -140,6 +194,52 @@ export function createSupabaseAdminRepository(supabase: SupabaseClient<Database>
         if (error) return failure(error);
         const row = (data as unknown as AdminAppointment[] | null)?.[0];
         return { ok: true, data: row ?? null };
+      } catch (error) {
+        return failure(error);
+      }
+    },
+
+    async checkIn(appointmentId, payload) {
+      try {
+        const { data, error } = await supabase.rpc("check_in_appointment", {
+          p_appointment_id: appointmentId,
+          p_items: payload.lines,
+          p_carrier_name: payload.carrierName,
+          p_carrier_document: payload.carrierDocument,
+          p_notes: payload.notes,
+        });
+        if (error) {
+          // 22023: o servidor recusou as linhas/Portador; a mensagem dele é para o Operador.
+          if ((error as { code?: string }).code === "22023") {
+            return { ok: true, data: { ok: false, reason: "invalid", message: error.message } };
+          }
+          return failure(error);
+        }
+        return { ok: true, data: parseCheckInRpc(data) };
+      } catch (error) {
+        return failure(error);
+      }
+    },
+
+    async undoCheckIn(appointmentId) {
+      try {
+        const { data, error } = await supabase.rpc("undo_check_in", { p_appointment_id: appointmentId });
+        if (error) return failure(error);
+        return { ok: true, data: parseUndoRpc(data) };
+      } catch (error) {
+        return failure(error);
+      }
+    },
+
+    async getAppointment(appointmentId) {
+      try {
+        const { data, error } = await supabase
+          .from("appointments")
+          .select(ADMIN_APPOINTMENT_SELECT)
+          .eq("id", appointmentId)
+          .maybeSingle();
+        if (error) return failure(error);
+        return { ok: true, data: (data as unknown as AdminAppointment | null) ?? null };
       } catch (error) {
         return failure(error);
       }

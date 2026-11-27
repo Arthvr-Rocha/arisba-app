@@ -1,10 +1,12 @@
 import { todayInBahia } from "@/domain/deadlines";
 import { staffPermissions, type StaffPermissions } from "@/domain/roles";
-import { createReceivingEventSchema, packagingVolumesSchema } from "@/domain/schemas";
-import type { PackagingVolumes, StaffRole } from "@/domain/types";
+import { receivedLinesSchema, type ReceivedLine } from "@/domain/receiving-groups";
+import { createReceivingEventSchema } from "@/domain/schemas";
+import type { StaffRole } from "@/domain/types";
 import { formatTime } from "@/lib/agenda/agenda-view";
 import type { RemoteFailureKind } from "@/lib/offline/nfe-repository";
 import type { AdminRemoteRepository, ReceivingEventPayload } from "./admin-repository";
+import { formatBahiaDateTime } from "./admin-view";
 import type { AdminAppointment, AdminEvent } from "./admin-types";
 import type { EventFormValues } from "./admin-view";
 import { appointmentsExportFilename, buildAppointmentsXlsx } from "./appointments-export";
@@ -25,20 +27,44 @@ export const ADMIN_MESSAGES = {
   appointmentChanged: "Este agendamento mudou desde que a lista foi carregada. Atualize e tente de novo.",
   notScheduled: "Só agendamentos com status Agendado podem receber check-in ou ser cancelados.",
   notCheckedIn: "Este agendamento não está com check-in.",
-  volumeInteger: "Use números inteiros a partir de 0.",
   notesTooLong: "Use no máximo 500 caracteres.",
+  carrierNameRequired: "Informe o nome de quem entregou (ou deixe os dois campos em branco).",
+  carrierNameLength: "Nome de quem entregou: de 2 a 120 caracteres.",
+  carrierDocumentLength: "CPF/RG de quem entregou: de 3 a 30 caracteres.",
+  checkInNoConnection: "Sem internet: o Check-in precisa de conexão para emitir o Comprovante. Tente quando tiver sinal.",
 } as const;
 
 export type EventFormField = keyof EventFormValues;
-export type CheckInField = "volumes" | "notes";
+export type CheckInField = "lines" | "carrier" | "notes";
 
 export type AdminResult<T, F extends string = never> =
   | { ok: true; data: T }
   | { ok: false; message: string; fieldErrors: Partial<Record<F, string>> };
 
 export interface CheckInInput {
-  volumes: PackagingVolumes;
+  /** Linhas por Grupo de Recebimento (o que chegou). */
+  lines: ReceivedLine[];
+  /** Portador ("Devolvido por"): só quando quem entrega não é o Produtor. */
+  carrierName: string;
+  carrierDocument: string;
   notes: string;
+}
+
+export interface CheckInDone {
+  appointment: AdminAppointment;
+  receiptNumber: string;
+}
+
+export interface UndoDone {
+  appointment: AdminAppointment;
+  /** `null` em Check-in antigo, de antes do Comprovante. */
+  cancelledReceiptNumber: string | null;
+}
+
+/** "já teve Check-in por <nome> às <hora>" (horário da Bahia). */
+export function alreadyCheckedInMessage(name: string, at: string | null): string {
+  const when = formatBahiaDateTime(at);
+  return `Este agendamento já teve Check-in por ${name}${when ? ` em ${when}` : ""}. Nada foi gravado: atualize a lista.`;
 }
 
 export interface AdminData {
@@ -66,12 +92,6 @@ function remoteMessage(kind: RemoteFailureKind): string {
   return ADMIN_MESSAGES.generic;
 }
 
-/** Texto do campo de volume → inteiro. Vazio = 0; qualquer outra coisa que não seja dígito = `NaN`. */
-export function parseVolumeInput(text: string): number {
-  const trimmed = text.trim();
-  if (trimmed === "") return 0;
-  return /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
-}
 
 export interface AdminServiceOptions {
   /** Papel de quem está logado: Operador não tem as ações do Gestor. */
@@ -187,35 +207,72 @@ export class AdminService {
     return result.data ? { ok: true, data: result.data } : fail(ADMIN_MESSAGES.eventMissing);
   }
 
-  /** Check-in (`scheduled → checked_in`) com os volumes realmente entregues. O banco carimba data e operador. */
-  async checkIn(appointment: AdminAppointment, input: CheckInInput): Promise<AdminResult<AdminAppointment, CheckInField>> {
+  /**
+   * Check-in pela RPC: o servidor confere de novo, emite o Comprovante (número e
+   * código) e marca o Agendamento, tudo ou nada. A previsão do Produtor não muda.
+   */
+  async checkIn(appointment: AdminAppointment, input: CheckInInput): Promise<AdminResult<CheckInDone, CheckInField>> {
     if (appointment.status !== "scheduled") return fail(ADMIN_MESSAGES.notScheduled);
 
-    const values = Object.values(input.volumes);
-    if (!values.every((value) => Number.isInteger(value) && value >= 0)) {
-      return fail<CheckInField>(ADMIN_MESSAGES.volumeInteger, { volumes: ADMIN_MESSAGES.volumeInteger });
+    const lines = receivedLinesSchema.safeParse(input.lines);
+    if (!lines.success) {
+      const message = lines.error.issues[0]?.message ?? ADMIN_MESSAGES.invalidForm;
+      return fail<CheckInField>(message, { lines: message });
     }
-    const volumes = packagingVolumesSchema.safeParse(input.volumes);
-    if (!volumes.success) {
-      const message = volumes.error.issues[0]?.message ?? ADMIN_MESSAGES.invalidForm;
-      return fail<CheckInField>(message, { volumes: message });
+    const carrierName = input.carrierName.trim();
+    const carrierDocument = input.carrierDocument.trim();
+    if (carrierName === "" && carrierDocument !== "") {
+      return fail<CheckInField>(ADMIN_MESSAGES.carrierNameRequired, { carrier: ADMIN_MESSAGES.carrierNameRequired });
+    }
+    if (carrierName !== "" && (carrierName.length < 2 || carrierName.length > 120)) {
+      return fail<CheckInField>(ADMIN_MESSAGES.carrierNameLength, { carrier: ADMIN_MESSAGES.carrierNameLength });
+    }
+    if (carrierDocument !== "" && (carrierDocument.length < 3 || carrierDocument.length > 30)) {
+      return fail<CheckInField>(ADMIN_MESSAGES.carrierDocumentLength, { carrier: ADMIN_MESSAGES.carrierDocumentLength });
     }
     const notes = input.notes.trim();
     if (notes.length > 500) return fail<CheckInField>(ADMIN_MESSAGES.notesTooLong, { notes: ADMIN_MESSAGES.notesTooLong });
 
-    return this.changeAppointment(appointment, "scheduled", {
-      status: "checked_in",
-      vol_lavaveis: volumes.data.lavaveis,
-      vol_nao_lavaveis: volumes.data.nao_lavaveis,
-      vol_tampas_secundarias: volumes.data.tampas_secundarias,
+    const result = await this.repository.checkIn(appointment.id, {
+      lines: lines.data as ReceivedLine[],
+      carrierName: carrierName === "" ? null : carrierName,
+      carrierDocument: carrierDocument === "" ? null : carrierDocument,
       notes: notes === "" ? null : notes,
     });
+    if (!result.ok) {
+      return fail(result.kind === "retryable" ? ADMIN_MESSAGES.checkInNoConnection : remoteMessage(result.kind));
+    }
+    const rpc = result.data;
+    if (!rpc.ok) {
+      if (rpc.reason === "already_checked_in") return fail(alreadyCheckedInMessage(rpc.checkedInByName, rpc.checkedInAt));
+      if (rpc.reason === "invalid") return fail<CheckInField>(rpc.message, { lines: rpc.message });
+      return fail(ADMIN_MESSAGES.appointmentChanged);
+    }
+    const updated = await this.reload(appointment, { status: "checked_in" });
+    return { ok: true, data: { appointment: updated, receiptNumber: rpc.receiptNumber } };
   }
 
-  /** Desfaz check-in marcado por engano (`checked_in → scheduled`). Os volumes ajustados ficam. */
-  async undoCheckIn(appointment: AdminAppointment): Promise<AdminResult<AdminAppointment>> {
+  /** Desfaz pela RPC: o Comprovante válido fica cancelado (quem e quando) e o Agendamento volta a Agendado. */
+  async undoCheckIn(appointment: AdminAppointment): Promise<AdminResult<UndoDone>> {
     if (appointment.status !== "checked_in") return fail(ADMIN_MESSAGES.notCheckedIn);
-    return this.changeAppointment(appointment, "checked_in", { status: "scheduled" });
+    const result = await this.repository.undoCheckIn(appointment.id);
+    if (!result.ok) return fail(remoteMessage(result.kind));
+    if (!result.data.ok) return fail(ADMIN_MESSAGES.appointmentChanged);
+    const updated = await this.reload(appointment, {
+      status: "scheduled",
+      checked_in_at: null,
+      checked_in_by: null,
+      receipts: appointment.receipts.map((receipt) =>
+        receipt.status === "valid" ? { ...receipt, status: "cancelled" as const } : receipt,
+      ),
+    });
+    return { ok: true, data: { appointment: updated, cancelledReceiptNumber: result.data.cancelledReceiptNumber } };
+  }
+
+  /** Relê do servidor depois de uma RPC; se a leitura falhar, aplica o que já se sabe (a lista atualiza depois). */
+  private async reload(appointment: AdminAppointment, fallback: Partial<AdminAppointment>): Promise<AdminAppointment> {
+    const fresh = await this.repository.getAppointment(appointment.id);
+    return fresh.ok && fresh.data ? fresh.data : { ...appointment, ...fallback };
   }
 
   /** Só Gestor (o trigger do banco também barra o Operador). */

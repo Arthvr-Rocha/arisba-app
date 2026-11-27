@@ -10,5 +10,6 @@
 - [ ] Carteira lista os dois tipos com selo; leitura offline não quebra com `navigator.onLine === false`.
 - [ ] Situação cancelado visível; aviso dos órgãos fiscalizadores só com laváveis contaminadas; sem citar a ADAB (D-11).
 - [ ] Limpeza no logout.
+- [ ] Botão **"Salvar em PDF / Imprimir"** no Comprovante de Devolução: página de impressão no formato do Talão (`@media print`, `window.print()`), sem biblioteca nova; funciona sem internet com os dados já no aparelho. Decisão do usuário em 27/11/2026.
 - [ ] Testes: serviço da Carteira com repositório falso (lista, offline, cancelado, logout).
 - [ ] typecheck, lint e test passando.

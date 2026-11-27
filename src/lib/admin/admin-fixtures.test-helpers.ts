@@ -1,4 +1,4 @@
-import type { AdminAppointment, AdminEvent } from "./admin-types";
+import type { AdminAppointment, AdminEvent, AdminReceipt } from "./admin-types";
 
 /** Fixtures compartilhadas pelos testes do painel (não entra no bundle: só testes importam). */
 
@@ -48,6 +48,7 @@ export function adminAppointment(overrides: Partial<AdminAppointment> = {}): Adm
       municipality: "Itabuna",
       property_name: "Fazenda Boa Vista",
       phone: "73999329734",
+      cpf_cnpj: "52998224725",
     },
     event: {
       id: EVENT_ITABUNA,
@@ -59,8 +60,30 @@ export function adminAppointment(overrides: Partial<AdminAppointment> = {}): Adm
       end_time: "12:00:00",
       is_active: true,
     },
+    receipts: [],
   };
   return { ...base, ...overrides };
+}
+
+/** Comprovante de Devolução de teste (números gerados, sem dados reais). */
+export function adminReceipt(overrides: Partial<AdminReceipt> = {}): AdminReceipt {
+  return {
+    id: "r0000000-0000-4000-8000-000000000001",
+    receipt_number: "ARISBA-2026-000001",
+    status: "valid",
+    issued_at: "2026-12-10T13:45:00Z",
+    issued_by_name: "Encarregado Teste",
+    carrier_name: null,
+    carrier_document: null,
+    notes: null,
+    cancelled_at: null,
+    cancelled_by_name: null,
+    items: [
+      { group: "lavavel_nao_contaminada", material: "pead", volume: "1", quantity: 63 },
+      { group: "nao_lavavel_contaminada", material: "plastico_flexivel", kg: 2 },
+    ],
+    ...overrides,
+  };
 }
 
 /** Agendamento na Unidade Fixa (sem RI). */

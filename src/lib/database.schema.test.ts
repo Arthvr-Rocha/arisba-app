@@ -77,7 +77,7 @@ function effectivePoliciesOn(table: string, command?: string): Policy[] {
 const createdTables = allMatches(/create table public\.(\w+)/g).map((m) => m[1]);
 
 describe("migrations: arquivos", () => {
-  it("existem as migrations (D03, GRANTs, D09, papel Operador, CPF/CNPJ) em ordem", () => {
+  it("existem as migrations (D03, GRANTs, D09, papel Operador, CPF/CNPJ, Comprovante) em ordem", () => {
     expect(migrationFiles).toEqual([
       "202611240001_initial_schema.sql",
       "202611240002_rls_and_storage.sql",
@@ -86,6 +86,8 @@ describe("migrations: arquivos", () => {
       "202611270001_add_arisba_operator_role.sql",
       "202611270002_arisba_staff_policies.sql",
       "202611270003_profile_cpf_cnpj.sql",
+      "202611270004_return_receipts.sql",
+      "202611270005_receipt_items_kg.sql",
     ]);
   });
 
@@ -145,7 +147,7 @@ describe("migrations: GRANTs explícitos", () => {
 });
 
 describe("migrations: tabelas e tipos", () => {
-  it("cria exatamente as 7 tabelas públicas tipadas em database.types.ts", () => {
+  it("cria exatamente as tabelas públicas tipadas em database.types.ts", () => {
     expect([...createdTables].sort()).toEqual([...PUBLIC_TABLES].sort());
   });
 
@@ -312,8 +314,17 @@ describe("migrations: funções SECURITY DEFINER", () => {
     const definition = functionDefinition("guard_appointment_update");
     expect(definition).not.toContain("security definer");
     expect(definition).toContain("if public.is_arisba_staff() then");
-    expect(definition).toContain("new.checked_in_by := (select auth.uid())");
     expect(definition).toContain("o produtor só pode cancelar um agendamento ainda agendado.");
+  });
+
+  it("guard_appointment_update: Check-in e desfazer só pelas RPCs (staff não entra nem sai de checked_in por UPDATE)", () => {
+    const definition = functionDefinition("guard_appointment_update");
+    expect(definition).toMatch(
+      /if \(new\.status = 'checked_in'\) is distinct from \(old\.status = 'checked_in'\) then raise exception '[^']+' using errcode = '42501'/,
+    );
+    // Carimbo preservado: só as RPCs (dono da função) mexem em checked_in_at/by.
+    expect(definition).toContain("new.checked_in_at := old.checked_in_at; new.checked_in_by := old.checked_in_by;");
+    expect(definition).not.toContain("new.checked_in_at := now()");
   });
 
   it("guard_appointment_update: só o Gestor cancela ou mexe em Agendamento cancelado (Operador toma 42501)", () => {
@@ -321,10 +332,10 @@ describe("migrations: funções SECURITY DEFINER", () => {
     expect(definition).toMatch(
       /if \(old\.status = 'cancelled' or new\.status = 'cancelled'\) and not public\.is_arisba_admin\(\) then raise exception '[^']+' using errcode = '42501'/,
     );
-    // A trava vem dentro do ramo de staff, antes do carimbo de Check-in.
+    // A trava vem dentro do ramo de staff, antes de preservar o carimbo de Check-in.
     const staffBranch = definition.indexOf("if public.is_arisba_staff() then");
     const cancelLock = definition.indexOf("and not public.is_arisba_admin()");
-    const stamp = definition.indexOf("if new.status = 'checked_in' then");
+    const stamp = definition.indexOf("new.checked_in_at := old.checked_in_at");
     expect(staffBranch).toBeGreaterThan(-1);
     expect(cancelLock).toBeGreaterThan(staffBranch);
     expect(stamp).toBeGreaterThan(cancelLock);
@@ -340,11 +351,13 @@ describe("migrations: funções SECURITY DEFINER", () => {
     expect(sql).toMatch(/create trigger on_auth_user_created after insert on auth\.users/);
   });
 
-  it("encontra as 4 funções SECURITY DEFINER (lista fechada, com e sem parâmetros)", () => {
+  it("encontra as 6 funções SECURITY DEFINER (lista fechada, com e sem parâmetros)", () => {
     expect(securityDefinerFunctions.map((f) => f.name).sort()).toEqual([
+      "check_in_appointment",
       "handle_new_user",
       "is_arisba_admin",
       "is_arisba_staff",
+      "undo_check_in",
       "upsert_push_subscription",
     ]);
   });
@@ -392,6 +405,108 @@ describe("migrations: funções SECURITY DEFINER", () => {
     expect(definition).not.toContain("security definer");
     expect(definition).toContain("current_user in ('anon', 'authenticated')");
     expect(definition).toContain("new.role is distinct from old.role");
+  });
+});
+
+describe("migrations: Comprovante de Devolução (tickets 03 e 04)", () => {
+  it("return_receipts: RLS, Produtor lê os próprios, staff lê todos, ninguém escreve pela API", () => {
+    expect(sql).toContain("alter table public.return_receipts enable row level security");
+    const receiptPolicies = effectivePoliciesOn("return_receipts");
+    expect(receiptPolicies.map((p) => `${p.name}:${p.command}`).sort()).toEqual([
+      "return_receipts_select_own:select",
+      "return_receipts_select_staff:select",
+    ]);
+    expect(receiptPolicies.find((p) => p.name === "return_receipts_select_own")?.body).toContain("using (user_id = (select auth.uid()))");
+    expect(receiptPolicies.find((p) => p.name === "return_receipts_select_staff")?.body).toContain("using (public.is_arisba_staff())");
+    expect(sql).toContain("revoke all on table public.return_receipts from anon, authenticated;");
+    expect(sql).toContain("grant select on table public.return_receipts to authenticated;");
+    expect(sql).not.toMatch(/grant [^;]*(insert|update|delete|all)[^;]* on table public\.return_receipts to [^;]*authenticated/);
+  });
+
+  it("no máximo 1 Comprovante válido por Agendamento; número e código únicos e com formato", () => {
+    expect(sql).toContain(
+      "create unique index return_receipts_one_valid_per_appointment on public.return_receipts (appointment_id) where status = 'valid'",
+    );
+    expect(sql).toContain("receipt_number text not null unique");
+    expect(sql).toContain("verification_code text not null unique");
+    expect(sql).toContain("constraint return_receipts_year_seq_unique unique (receipt_year, receipt_seq)");
+    expect(sql).toContain("check (receipt_number ~ '^arisba-[0-9]{4}-[0-9]{6,}$')");
+    // Comprovante nunca some com o Agendamento ou o perfil.
+    expect(sql).toContain("appointment_id uuid not null references public.appointments (id) on delete restrict");
+    expect(sql).toContain("user_id uuid not null references public.profiles (id) on delete restrict");
+  });
+
+  it("check_in_appointment: só staff, trava o Agendamento, conflito sem gravar, número serializado e não sobrescreve a previsão", () => {
+    const definition = functionDefinition("check_in_appointment");
+    expect(definition).toContain("security definer");
+    expect(definition).toContain("set search_path = public");
+    expect(definition).toMatch(/if v_staff_id is null or not public\.is_arisba_staff\(\) then raise exception '[^']+' using errcode = '42501'/);
+    expect(definition).toContain("from public.appointments where id = p_appointment_id for update");
+    expect(definition).toContain("'reason', 'already_checked_in', 'checked_in_by_name', v_prev_name, 'checked_in_at', v_appointment.checked_in_at");
+    expect(definition).toContain("v_items := public.validate_receipt_items(p_items)");
+    expect(definition).toContain("perform pg_advisory_xact_lock(hashtext('public.return_receipts.receipt_number'))");
+    expect(definition).toContain("extract(year from (now() at time zone 'america/bahia'))");
+    expect(definition).toContain("public.generate_verification_code()");
+    const update = /update public\.appointments set (.*?) where id = v_appointment\.id/.exec(definition)?.[1] ?? "";
+    expect(update).toContain("status = 'checked_in'");
+    expect(update).not.toMatch(/vol_/);
+  });
+
+  it("undo_check_in: só staff, cancela o válido com quem/quando (sem apagar) e volta o Agendamento", () => {
+    const definition = functionDefinition("undo_check_in");
+    expect(definition).toContain("security definer");
+    expect(definition).toMatch(/if v_staff_id is null or not public\.is_arisba_staff\(\) then raise exception '[^']+' using errcode = '42501'/);
+    expect(definition).toContain("'reason', 'not_checked_in'");
+    expect(definition).toContain("set status = 'cancelled', cancelled_at = now(), cancelled_by = v_staff_id");
+    expect(definition).toContain("where appointment_id = v_appointment.id and status = 'valid'");
+    expect(definition).not.toMatch(/delete from public\.return_receipts/);
+    expect(definition).toContain("set status = 'scheduled', checked_in_at = null, checked_in_by = null");
+  });
+
+  it("RPCs para authenticated (checam staff por dentro); funções internas sem EXECUTE para a API", () => {
+    expect(sql).toMatch(/grant execute on function public\.check_in_appointment\(uuid, jsonb, text, text, text\) to authenticated, service_role;/);
+    expect(sql).toMatch(/grant execute on function public\.undo_check_in\(uuid\) to authenticated, service_role;/);
+    for (const internal of ["generate_verification_code()", "validate_receipt_items(jsonb)"]) {
+      expect(sql).toContain(`revoke execute on function public.${internal} from public, anon, authenticated;`);
+      expect(sql).not.toMatch(new RegExp(`grant execute on function public\\.${internal.replace(/[()]/g, "\\$&")}`));
+    }
+  });
+
+  it("Código de Verificação: 130 bits de sha256 sobre uuid v4, base32 Crockford, sem relação com o número", () => {
+    const definition = functionDefinition("generate_verification_code");
+    expect(definition).toContain("alphabet constant text := '0123456789abcdefghjkmnpqrstvwxyz'");
+    expect(definition).toContain("sha256(decode( replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''), 'hex'))");
+    expect(definition).toContain("for i in 0..25 loop");
+    expect(definition).not.toMatch(/receipt|seq|year/);
+  });
+
+  it("validação das linhas espelha o domínio (materiais, volumes, kg com 2 casas, sem duplicadas)", () => {
+    const definition = functionDefinition("validate_receipt_items");
+    expect(definition).toContain("material not in ('pead', 'coex', 'metal', 'tampas')");
+    expect(definition).toContain("volume not in ('0.3', '0.5', '1', '5', '6', '10', '20', '30', '50')");
+    expect(definition).toContain("material not in ('pead', 'coex', 'metal')");
+    expect(definition).toContain("material not in ('plastico_flexivel', 'papelao', 'tratamento_sementes')");
+    expect(definition).toContain("kg <= 0 or kg > 99999.99 or kg <> round(kg, 2)");
+    expect(definition).toContain("if key = any(seen) then");
+    expect(definition).toContain("jsonb_array_length(p_items) > 60");
+  });
+
+  it("versão final da validação aceita kg em todos os grupos, nunca unidades e kg na mesma linha", () => {
+    const definition = functionDefinition("validate_receipt_items");
+    expect(definition).toContain("by_weight := item ? 'kg'");
+    expect(definition).toMatch(/if by_weight and item \? 'quantity' then raise exception '[^']+' using errcode = '22023'/);
+    expect(definition).toContain("key := grp || '|' || material || '|' || case when by_weight then 'kg' else coalesce(volume, 'un') end");
+    // Não laváveis continuam só em kg.
+    expect(definition).toMatch(/if not by_weight then raise exception 'informe o peso em kg\.'/);
+    expect(sql).toContain("revoke execute on function public.validate_receipt_items(jsonb) from public, anon, authenticated;");
+  });
+
+  it("Unidade Fixa copiada no Comprovante bate com src/lib/agenda/fixed-unit.ts", async () => {
+    const { FIXED_UNIT } = await import("./agenda/fixed-unit");
+    const definition = functionDefinition("check_in_appointment");
+    for (const value of [FIXED_UNIT.name, FIXED_UNIT.municipality ?? "", FIXED_UNIT.address ?? ""]) {
+      expect(definition).toContain(`'${value.toLowerCase()}'`);
+    }
   });
 });
 

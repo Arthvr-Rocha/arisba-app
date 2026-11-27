@@ -1,7 +1,7 @@
 # ORCHESTRATOR_HANDOFF.md — Projeto ARISBA Campo Limpo
 
 > **Instrução para o Orquestrador (Carbon / Antigravity):**
-> **Roadmap do MVP (`D01`–`D10`) concluído.** Em andamento: **Fase 2 — Comprovante de Devolução** (`.scratch/comprovante-devolucao/`, tickets `01`–`07`). Tickets `01` e `02` aceitos (mais a troca do CSV pela planilha .xlsx); não há diff ativo. Próximo: ticket `03` (Check-in por Grupos de Recebimento emite o Comprovante). Pendências manuais na seção 5.
+> **Roadmap do MVP (`D01`–`D10`) concluído.** Em andamento: **Fase 2 — Comprovante de Devolução** (`.scratch/comprovante-devolucao/`, tickets `01`–`07`). Tickets `01` a `04` aceitos (mais a troca do CSV pela planilha .xlsx); não há diff ativo. Próximo: ticket `05` (Comprovante na Carteira, com "Salvar em PDF / Imprimir"). Pendências manuais na seção 5.
 > Leia primeiro o `CLAUDE.md` na raiz do projeto e siga estritamente o ciclo de execução por diff (`spec → clarify → plan → implement small diff → test → review → accept/reject → update state`).
 
 ---
@@ -27,9 +27,9 @@ Ciclo fechado por diff:
 
     phase: FASE_2_COMPROVANTE
     spec_version: 1.0-frozen (MVP) + .scratch/comprovante-devolucao/spec.md (Fase 2)
-    completed_diffs: [D01, D02, D03, D03-hotfix, D04, D05, D06, brand, D07, D08, D09, D10, F2-01, xlsx, F2-02]
+    completed_diffs: [D01, D02, D03, D03-hotfix, D04, D05, D06, brand, D07, D08, D09, D10, F2-01, xlsx, F2-02, F2-03, F2-04]
     active_diff: none
-    remaining_diffs: [F2-03, F2-04, F2-05, F2-06, F2-07]
+    remaining_diffs: [F2-05, F2-06, F2-07]
 
 ### Estado do Git e Ambiente Local
 - **No GitHub (`origin/main`, push em 27/11/2026 até `4cf9a1f`):** tudo do MVP (`D01`–`D10`, `D03-hotfix`, `brand`) e da Fase 2 aceita: `F2-01` (`33b604a`), planilha `.xlsx` (`729cc39`) e `F2-02` (`4cf9a1f`).
@@ -74,6 +74,7 @@ Ciclo fechado por diff:
 | **`D07`** | `ACCEPT` | No GitHub (`c0486a5`) | Agenda (`/agenda` sem PII SSR): calendário de RIs por município, cartão da Unidade Fixa da ARISBA, agendamento por categoria e cancelamento (`scheduled → cancelled`), IndexedDB `v3` (`appointments` + compatibilidade forward com `VersionError`), `<dialog>` nativo (`ConfirmDialog`), SW por build (`/sw.js?build=<id>`) e helpers offline compartilhados (`resolveOfflineUserId`, `requestShellCache`, `useOnlineStatus`). |
 | **`D08`** | `ACCEPT` | No GitHub | Carteira de Comprovantes (`/comprovantes` sem PII SSR): upload de foto comprimida via `<canvas>` (`<= 1600px`, JPEG `0.82` com fundo branco, zero deps) ou PDF (`<= 10 MB`) para `receipts/<uid>/...`, guarda mínima legal ADAB (+365d), IndexedDB `v4` (`receipts` + `receipt_blobs`) com abertura em modo avião, remoção de órfão no Storage em falha de `INSERT`, visualizador `<dialog>` com revogação segura de Object URL e barra inferior completa (5 abas). Validado no Supabase real. |
 | **`D09`** | `ACCEPT` | No GitHub | Alertas: banner in-app offline (`deadline-alert-banner.tsx` em `/inicio` e `/offline`, que segue `○`), opt-in Web Push em `/prazos` (5 estados + guia de instalação no iOS, permissão só no clique), RPC `SECURITY DEFINER` `upsert_push_subscription` (reatribui endpoint em celular compartilhado), limpeza da inscrição no logout, `sw.js` com `push`/`notificationclick` (só caminhos internos; foca sem recarregar se já está no destino), Edge Function `send-deadline-alerts` (marco mais urgente, log só após push 2xx, 404/410 apaga inscrição, `CRON_SECRET` em tempo constante) e trava `src/lib/env-example.test.ts` contra segredos no `.env.example`. Validado no Supabase real. |
+| **`F2-03+04`** | `ACCEPT` | No GitHub | **Comprovante de Devolução** (tickets 03 e 04 juntos): domínio `src/domain/receiving-groups.ts`; `202611270004_return_receipts.sql` (tabela `return_receipts`, RPCs `check_in_appointment`/`undo_check_in` só staff, número `ARISBA-AAAA-NNNNNN` por ano, Código de Verificação 130 bits, trigger recusa Check-in/desfazer por UPDATE direto, previsão não é sobrescrita); diálogo de Check-in no formato do Talão e Comprovante na lista do `/admin`. PGlite 97/97. Migration **aplicada no Supabase real em 27/11/2026** e conferida (RLS, policies só SELECT, RPCs só para authenticated, gerador de código interno, trigger). |
 | **`F2-02`** | `ACCEPT` | No GitHub (`4cf9a1f`) | **CPF/CNPJ do Produtor** (D-14): validador offline `src/domain/cpf-cnpj.ts` (opção **CPF ou CNPJ** escolhida na tela, máscara e tamanho por tipo, componente `src/components/cpf-cnpj-field.tsx`); `profiles.cpf_cnpj` (11/14 dígitos, check) + `GRANT update (cpf_cnpj)` + `appointments_insert_own` exige CPF/CNPJ no perfil (`202611270003`); agenda pede o campo só quando falta (IndexedDB guarda só o "tem/não tem"); página **Meus dados** (`/perfil`). Verificado em Postgres local (PGlite). Migration **aplicada no Supabase real em 27/11/2026** e conferida (coluna, check, GRANT de coluna, policy de INSERT). |
 | **`xlsx`** | `ACCEPT` | No GitHub (`729cc39`) | Exportação do `/admin` trocada de CSV para **planilha Excel (.xlsx)** sem dependências (`src/lib/admin/xlsx.ts` + `appointments-export.ts`; `csv.ts` removido). Motivo: CSV com `;` caía na coluna A em Excel en-US. Botão "Exportar planilha (Excel)"; permissão `exportSpreadsheet`. Aberto no Excel real via COM: 15 colunas, datas `dd/mm/aaaa`, números, cabeçalho em negrito, filtro e linha 1 fixa. |
 | **`F2-01`** | `ACCEPT` | No GitHub (`33b604a`) | Papel **Operador ARISBA** (`arisba_operator`, ADR 0002): enum em migration própria (`202611270001`), `is_arisba_staff()` + `guard_appointment_update()` e policies de `profiles`/`appointments`/leitura de `receiving_events` (inclusive inativos) por "é staff" (`202611270002`); escrita de RIs segue só Gestor (`is_arisba_admin()`). Roteamento `/admin` para os dois papéis (`src/domain/roles.ts`), `AdminService` com papel (Operador sem RIs, sem CSV e sem cancelar Agendamento) e interface escondendo as ações do Gestor. Travas estáticas: policies efetivas após `drop policy`, enum com `ADD VALUE`, lista fechada de 4 `SECURITY DEFINER`. Decisões da ARISBA (27/11/2026): **só a gerente cancela** Agendamento (barrado no trigger `guard_appointment_update`); CSV travado **só na interface**. |
@@ -126,6 +127,13 @@ Ciclo fechado por diff:
    - **Só o Gestor cancela Agendamento** (ou mexe em Agendamento cancelado): `guard_appointment_update` levanta `42501` para o Operador, mesmo com a policy de UPDATE sendo "é staff".
    - O `/admin` esconde do Operador criar/editar/desativar/reativar RI, cancelar Agendamento e a exportação da planilha (`staffPermissions` em `src/domain/roles.ts`, permissão `exportSpreadsheet`). A planilha é gerada no navegador a partir de dados que o Operador também lê: a trava é só de interface, por decisão da ARISBA (27/11/2026).
    - Contas da equipe pulam o `/onboarding`: o SQL que troca o papel **sempre** define `name` (sai no "Recebido por").
+10. **Comprovante de Devolução (Fase 2 · tickets 03 e 04):**
+   - Check-in e desfazer **só** pelas RPCs `check_in_appointment`/`undo_check_in` (SECURITY DEFINER, só staff); o trigger recusa entrar/sair de `checked_in` por UPDATE. `return_receipts` sem INSERT/UPDATE para a API.
+   - Comprovante guarda cópia do Produtor, local, quem recebeu e linhas no momento da emissão; nunca é apagado (desfazer = cancelado, com quem e quando). No máximo 1 válido por Agendamento.
+   - Linhas validadas duas vezes: `src/domain/receiving-groups.ts` e `validate_receipt_items` (mantenha as duas iguais). Unidade Fixa copiada no SQL deve bater com `FIXED_UNIT` (teste estático).
+   - Laváveis contaminadas **sem volume** até a gerente confirmar as colunas sem título do Talão.
+   - **Kg em todos os grupos** (coluna "Kg" do Talão): laváveis em unidades **ou** kg; não laváveis só kg (`202611270005_receipt_items_kg.sql`).
+   - O Comprovante **precisa** de alternativa em PDF (decisão do usuário, 27/11/2026): "Salvar em PDF / Imprimir" pela impressão do navegador, no ticket 05, sem biblioteca nova.
 9. **CPF/CNPJ do Produtor (Fase 2 · ticket 02, D-14):**
    - `profiles.cpf_cnpj` só dígitos (11 ou 14, check `profiles_cpf_cnpj_format`); dígitos verificadores conferidos no app (`src/domain/cpf-cnpj.ts`), nunca só no cliente para a regra de agendar: `appointments_insert_own` exige CPF/CNPJ no perfil (só INSERT; Agendamentos antigos continuam válidos).
    - Onboarding **não** pede CPF/CNPJ; pedido no primeiro Agendamento e editável em **Meus dados** (`/perfil`, só online).
@@ -137,6 +145,9 @@ Ciclo fechado por diff:
 ## 5. Pendências Rastreadas & Tech Debt
 
 ### Checklist de Pré-produção / Validação Manual
+- [x] **Kg em todos os grupos no Supabase real:** `202611270005_receipt_items_kg.sql` aplicada em 27/11/2026 e conferida (aceita kg nas laváveis; validação segue sem EXECUTE para a API).
+- [ ] **Comprovante (Fase 2 · tickets 03 e 04) no Supabase real:** `202611270004_return_receipts.sql` aplicada em 27/11/2026 e conferida. Falta conferir com duas abas/aparelhos: **dois Check-ins simultâneos do mesmo Agendamento geram um só Comprovante** (o segundo recebe "já teve Check-in por… em…"); Produtor não lê Comprovante alheio nem chama a RPC.
+- [ ] **Talão:** confirmar com a gerente se as colunas sem título de "Laváveis contaminadas" são volume (se forem, migration + domínio novos antes do primeiro Comprovante real).
 - [x] **CPF/CNPJ (Fase 2 · ticket 02) no Supabase real:** `202611270003_profile_cpf_cnpj.sql` aplicada em 27/11/2026 (SQL Editor) e conferida. O único perfil de Produtor existente ainda está sem CPF/CNPJ: o próximo Agendamento dele pede o campo.
 - [ ] **Papel Operador ARISBA (Fase 2 · ticket 01) no Supabase real:**
   1. ~~Aplicar~~ **Feito em 27/11/2026.** Aplicar, **nesta ordem e em execuções separadas**, `202611270001_add_arisba_operator_role.sql` e depois `202611270002_arisba_staff_policies.sql` (no SQL Editor, rodar o primeiro arquivo sozinho; colar os dois juntos falha com *unsafe use of new enum value*).

@@ -9,8 +9,8 @@ O Check-in grava hoje 3 números, as Categorias de Embalagem do Agendamento (lav
 ## Decisão
 
 - O **Check-in** registra os **Grupos de Recebimento** do Talão:
-  - laváveis não contaminadas: PEAD, COEX, metal e tampas, por volume (0,3 a 50 L), em unidades;
-  - laváveis contaminadas: PEAD, COEX e metal, em unidades;
+  - laváveis não contaminadas: PEAD, COEX, metal e tampas, por volume (0,3 a 50 L) em unidades, ou em kg (coluna "Kg" do Talão);
+  - laváveis contaminadas: PEAD, COEX e metal, em unidades ou em kg;
   - não laváveis contaminadas: plástico flexível, papelão e tratamento de sementes, em kg.
 - O **Agendamento** continua com as 3 Categorias de Embalagem (CLAUDE.md §2), só como previsão para dimensionar caminhão e equipe.
 - Previsão e recebido **não se comparam categoria a categoria** (unidades × kg; o papelão muda de lado). A métrica do Piloto é "agendou e compareceu?".

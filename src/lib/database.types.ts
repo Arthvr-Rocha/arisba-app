@@ -302,6 +302,109 @@ export type Database = {
           },
         ];
       };
+      /** Fase 2 · tickets 03/04: Comprovante de Devolução (só leitura pela API; escrita pelas RPCs). */
+      return_receipts: {
+        Row: {
+          id: string;
+          appointment_id: string;
+          user_id: string;
+          receipt_year: number;
+          receipt_seq: number;
+          receipt_number: string;
+          verification_code: string;
+          status: Database["public"]["Enums"]["return_receipt_status"];
+          issued_at: string;
+          issued_by: string | null;
+          issued_by_name: string;
+          producer_name: string;
+          producer_municipality: string;
+          producer_cpf_cnpj: string | null;
+          destination_type: Database["public"]["Enums"]["appointment_destination"];
+          location_name: string;
+          location_municipality: string;
+          location_address: string | null;
+          scheduled_date: string;
+          items: Json;
+          carrier_name: string | null;
+          carrier_document: string | null;
+          notes: string | null;
+          cancelled_at: string | null;
+          cancelled_by: string | null;
+          cancelled_by_name: string | null;
+        };
+        Insert: {
+          id?: string;
+          appointment_id: string;
+          user_id: string;
+          receipt_year: number;
+          receipt_seq: number;
+          receipt_number: string;
+          verification_code: string;
+          status?: Database["public"]["Enums"]["return_receipt_status"];
+          issued_at?: string;
+          issued_by?: string | null;
+          issued_by_name: string;
+          producer_name: string;
+          producer_municipality: string;
+          producer_cpf_cnpj?: string | null;
+          destination_type: Database["public"]["Enums"]["appointment_destination"];
+          location_name: string;
+          location_municipality: string;
+          location_address?: string | null;
+          scheduled_date: string;
+          items: Json;
+          carrier_name?: string | null;
+          carrier_document?: string | null;
+          notes?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          cancelled_by_name?: string | null;
+        };
+        Update: {
+          id?: string;
+          appointment_id?: string;
+          user_id?: string;
+          receipt_year?: number;
+          receipt_seq?: number;
+          receipt_number?: string;
+          verification_code?: string;
+          status?: Database["public"]["Enums"]["return_receipt_status"];
+          issued_at?: string;
+          issued_by?: string | null;
+          issued_by_name?: string;
+          producer_name?: string;
+          producer_municipality?: string;
+          producer_cpf_cnpj?: string | null;
+          destination_type?: Database["public"]["Enums"]["appointment_destination"];
+          location_name?: string;
+          location_municipality?: string;
+          location_address?: string | null;
+          scheduled_date?: string;
+          items?: Json;
+          carrier_name?: string | null;
+          carrier_document?: string | null;
+          notes?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          cancelled_by_name?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "return_receipts_appointment_id_fkey";
+            columns: ["appointment_id"];
+            isOneToOne: false;
+            referencedRelation: "appointments";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "return_receipts_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       push_subscriptions: {
         Row: {
           id: string;
@@ -353,6 +456,22 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
       };
+      /** Check-in do /admin: emite o Comprovante (só staff). Devolve `{ ok, receipt }` ou `{ ok: false, reason, ... }`. */
+      check_in_appointment: {
+        Args: {
+          p_appointment_id: string;
+          p_items: Json;
+          p_carrier_name?: string | null;
+          p_carrier_document?: string | null;
+          p_notes?: string | null;
+        };
+        Returns: Json;
+      };
+      /** Desfaz o Check-in e cancela o Comprovante válido (só staff). */
+      undo_check_in: {
+        Args: { p_appointment_id: string };
+        Returns: Json;
+      };
       /** "É staff" (Gestor ou Operador ARISBA): Agendamentos, Check-in e leitura dos Produtores. */
       is_arisba_staff: {
         Args: Record<PropertyKey, never>;
@@ -374,6 +493,7 @@ export type Database = {
       nfe_status: "active" | "returned";
       appointment_destination: "receiving_event" | "fixed_unit";
       appointment_status: "scheduled" | "checked_in" | "cancelled";
+      return_receipt_status: "valid" | "cancelled";
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -396,6 +516,7 @@ export const Constants = {
       nfe_status: ["active", "returned"],
       appointment_destination: ["receiving_event", "fixed_unit"],
       appointment_status: ["scheduled", "checked_in", "cancelled"],
+      return_receipt_status: ["valid", "cancelled"],
     },
   },
 } as const satisfies {
@@ -411,4 +532,5 @@ export const PUBLIC_TABLES = [
   "appointments",
   "receipts",
   "push_subscriptions",
+  "return_receipts",
 ] as const satisfies readonly (keyof PublicSchema["Tables"])[];

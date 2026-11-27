@@ -105,8 +105,8 @@ Quem chega sem o app continua recebendo o Talão de papel no Piloto (D-8).
 
 ### Grupos de Recebimento (D-12, ADR 0001)
 - Módulo de domínio puro com os itens do Talão:
-  - laváveis não contaminadas: material ∈ {PEAD, COEX, metal, tampas} × volume ∈ {0,3; 0,5; 1; 5; 6; 10; 20; 30; 50 L}, quantidade inteira > 0;
-  - laváveis contaminadas: material ∈ {PEAD, COEX, metal}, quantidade inteira > 0. **Em aberto:** no Talão esse quadro tem colunas sem título; confirmar com a gerente se elas são volume. Até lá, sem volume;
+  - laváveis não contaminadas: material ∈ {PEAD, COEX, metal, tampas} × volume ∈ {0,3; 0,5; 1; 5; 6; 10; 20; 30; 50 L}, quantidade inteira > 0; ou material em kg (coluna "Kg" do Talão; decisão de 27/11/2026: kg em todos os grupos);
+  - laváveis contaminadas: material ∈ {PEAD, COEX, metal}, quantidade inteira > 0 ou peso em kg. **Em aberto:** no Talão esse quadro tem colunas sem título; confirmar com a gerente se elas são volume. Até lá, sem volume;
   - não laváveis contaminadas: material ∈ {plástico flexível, papelão, tratamento de sementes}, peso em kg > 0 com até 2 casas.
 - Entrada do Check-in = lista de linhas (grupo, material, volume ou peso), sem duplicar a mesma combinação; ao menos uma linha. Schema Zod + totais por grupo.
 - O Check-in **não altera** mais as colunas de previsão do Agendamento.
@@ -149,7 +149,7 @@ Bons testes checam comportamento visível pelas interfaces dos módulos, não de
 - Cadastro de Produtor pelo Operador e Check-in de Entrega Avulsa (D-8: papel no Piloto).
 - Pesagem para o inpEV e integração com o inpEV.
 - Tela de gestão de equipe/contas no `/admin`.
-- PDF ou impressão do Comprovante.
+- PDF gerado no servidor ou biblioteca de PDF. (Decisão de 27/11/2026: o Comprovante **tem** alternativa em PDF, pela impressão do próprio navegador — ver ticket 05.)
 - Mudar as Categorias de Embalagem do Agendamento.
 - Design MD3 etapa 2.
 
