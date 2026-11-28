@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import { SIGNATURE_VIEWBOX, strokesToSignaturePath, type SignaturePoint } from "@/domain/signature";
+import { syncCanvasSize } from "./signature-size";
 
 /** Desenha uma assinatura gravada (traço SVG do quadro 600×200). */
 export function SignatureImage({ path, label, className = "" }: { path: string; label: string; className?: string }) {
@@ -57,24 +58,31 @@ export function SignaturePad({ label, onChange, error }: SignaturePadProps) {
   const [empty, setEmpty] = useState(true);
   const id = useId();
 
-  // Mantém o canvas nítido no tamanho real da tela (inclusive telas de alta densidade).
+  // Mantém o canvas no tamanho real da tela (nítido em alta densidade). O quadro
+  // monta antes de o <dialog> abrir (0×0): o ResizeObserver avisa quando ele
+  // aparece, e cada traço confere o tamanho de novo (ver syncCanvasSize).
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      const ratio = window.devicePixelRatio || 1;
-      canvas.width = Math.round(rect.width * ratio);
-      canvas.height = Math.round(rect.height * ratio);
-      paint(canvas, strokesRef.current);
+      if (syncCanvasSize(canvas, canvas.getBoundingClientRect(), window.devicePixelRatio || 1)) {
+        paint(canvas, strokesRef.current);
+      }
     };
     resize();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
+    observer?.observe(canvas);
     window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", resize);
+    };
   }, []);
 
   function redraw() {
-    paint(canvasRef.current, strokesRef.current);
+    const canvas = canvasRef.current;
+    if (canvas) syncCanvasSize(canvas, canvas.getBoundingClientRect(), window.devicePixelRatio || 1);
+    paint(canvas, strokesRef.current);
   }
 
   function point(event: PointerEvent<HTMLCanvasElement>): SignaturePoint {
@@ -91,7 +99,13 @@ export function SignaturePad({ label, onChange, error }: SignaturePadProps) {
 
   function start(event: PointerEvent<HTMLCanvasElement>) {
     event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try {
+      // Mantém o traço no quadro mesmo se o dedo sair dele; em alguns navegadores
+      // de toque isso falha se o toque já terminou: o traço segue mesmo assim.
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      /* sem captura: o traço termina ao sair do quadro */
+    }
     drawingRef.current = true;
     strokesRef.current.push([point(event)]);
     setEmpty(false);
