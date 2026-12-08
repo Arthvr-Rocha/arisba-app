@@ -27,7 +27,7 @@ Ciclo fechado por diff:
 
     phase: FASE_2_COMPROVANTE
     spec_version: 1.0-frozen (MVP) + .scratch/comprovante-devolucao/spec.md (Fase 2)
-    completed_diffs: [D01, D02, D03, D03-hotfix, D04, D05, D06, brand, D07, D08, D09, D10, F2-01, xlsx, F2-02, F2-03, F2-04, F2-05, F2-08, F2-06, F2-07]
+    completed_diffs: [D01, D02, D03, D03-hotfix, D04, D05, D06, brand, D07, D08, D09, D10, F2-01, xlsx, F2-02, F2-03, F2-04, F2-05, F2-08, F2-06, F2-07, F1.5-A]
     active_diff: none
     remaining_diffs: []
 
@@ -57,7 +57,8 @@ Ciclo fechado por diff:
 - **Scanner (`D06`):** `@zxing/browser@^0.2.1` + `@zxing/library@^0.23.0`
 - **QR do Comprovante (`F2-06`):** `qrcode-generator@2.0.4` (versão exata, MIT, sem dependências) — gerar QR offline com correção de erro confiável.
 - **Web Push (`D09`):** zero dependências — VAPID ES256 (RFC 8292) + `aes128gcm` (RFC 8291/8188) com `crypto.subtle` em `supabase/functions/_shared/`
-- **Qualidade:** `vitest@5.1.1` (38 suítes / 672 testes passando), `eslint@9.39.5` (com regra própria `script` + `no-undef` para `public/sw.js`)
+- **Animações (D-10):** `motion@14.14.0` (versão exata, `MotionConfig reducedMotion="user"`)
+- **Qualidade:** `vitest@5.1.1` (49 suítes / 887 testes passando), `eslint@9.39.5` (com regra própria `script` + `no-undef` para `public/sw.js`)
 
 ---
 
@@ -76,6 +77,7 @@ Ciclo fechado por diff:
 | **`D07`** | `ACCEPT` | No GitHub (`c0486a5`) | Agenda (`/agenda` sem PII SSR): calendário de RIs por município, cartão da Unidade Fixa da ARISBA, agendamento por categoria e cancelamento (`scheduled → cancelled`), IndexedDB `v3` (`appointments` + compatibilidade forward com `VersionError`), `<dialog>` nativo (`ConfirmDialog`), SW por build (`/sw.js?build=<id>`) e helpers offline compartilhados (`resolveOfflineUserId`, `requestShellCache`, `useOnlineStatus`). |
 | **`D08`** | `ACCEPT` | No GitHub | Carteira de Comprovantes (`/comprovantes` sem PII SSR): upload de foto comprimida via `<canvas>` (`<= 1600px`, JPEG `0.82` com fundo branco, zero deps) ou PDF (`<= 10 MB`) para `receipts/<uid>/...`, guarda mínima legal ADAB (+365d), IndexedDB `v4` (`receipts` + `receipt_blobs`) com abertura em modo avião, remoção de órfão no Storage em falha de `INSERT`, visualizador `<dialog>` com revogação segura de Object URL e barra inferior completa (5 abas). Validado no Supabase real. |
 | **`D09`** | `ACCEPT` | No GitHub | Alertas: banner in-app offline (`deadline-alert-banner.tsx` em `/inicio` e `/offline`, que segue `○`), opt-in Web Push em `/prazos` (5 estados + guia de instalação no iOS, permissão só no clique), RPC `SECURITY DEFINER` `upsert_push_subscription` (reatribui endpoint em celular compartilhado), limpeza da inscrição no logout, `sw.js` com `push`/`notificationclick` (só caminhos internos; foca sem recarregar se já está no destino), Edge Function `send-deadline-alerts` (marco mais urgente, log só após push 2xx, 404/410 apaga inscrição, `CRON_SECRET` em tempo constante) e trava `src/lib/env-example.test.ts` contra segredos no `.env.example`. Validado no Supabase real. |
+| **`F1.5-A`** | `ACCEPT` | Local | **Fixes de campo + tokens MD3 + animações (`motion@14.14.0`)**: escala uniforme da assinatura em telas 2:1 (`strokesToSignaturePath`), `AdminDialog` e quadro de assinatura maiores no celular, normalização do sufixo `-BA` na Agenda do Produtor, tokens `--color-surface`/`surface-card`/`hero-card`, botões pílula, barra inferior MD3 com pílula ativa e animações respeitando `prefers-reduced-motion`. |
 | **`F2-07`** | Feito | No GitHub | **Planilha e busca do Gestor**: planilha com previsão × recebido (un e kg por grupo), Nº e situação do Comprovante, CPF/CNPJ, Recebido por e Portador; busca pelo Nº do Comprovante no `/admin`. Sem migration. |
 | **`F2-06`** | Feito | No GitHub | **Verificação pública e QR**: RPC `verify_return_receipt` (anon, só campos permitidos) em `202611270007`; página `/verificar/<código>`; QR offline com `qrcode-generator@2.0.4` (justificado; teste decodifica com ZXing) na Carteira e no PDF. |
 | **`F2-08`** | Feito | No GitHub | **Assinaturas com o dedo** no Check-in ("Devolvido por" e "Recebido por"): `src/domain/signature.ts` + `src/components/signature.tsx` (canvas, sem biblioteca); `202611270006_receipt_signatures.sql` (colunas + RPC de 7 parâmetros). Aparecem no `/admin` e no Comprovante/PDF. |
@@ -210,4 +212,4 @@ Ciclo fechado por diff:
 - **Próximos passos:** seguir `docs/plano-finalizacao.md` (Fases 0–4, decisões D-1 a D-9). Briefing do site separado: `docs/site-arisba-brief.md`.
 
 - **MVP concluído (`D01`–`D10`).** Sem diffs restantes.
-- Candidatos pós-MVP levantados no `D10` (não aprovados): CI no GitHub Actions (typecheck/lint/test/build); mover `scheduled_date` dos agendamentos ao mudar a data do RI; normalizar sufixo "-BA" também na agenda do produtor; gravar CEP do RI (exige migration).
+- Candidatos pós-MVP levantados no `D10` (não aprovados): CI no GitHub Actions (typecheck/lint/test/build); mover `scheduled_date` dos agendamentos ao mudar a data do RI; gravar CEP do RI (exige migration).

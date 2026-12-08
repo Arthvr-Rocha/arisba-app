@@ -120,7 +120,7 @@ export function ReturnReceiptCard({ receipt, today, onOpen, origin = appOrigin()
       <button
         type="button"
         onClick={onOpen}
-        className="min-h-12 w-full rounded-lg bg-green-800 px-4 text-base font-semibold text-white hover:bg-green-900 focus:outline-none focus:ring-4 focus:ring-green-800/40"
+        className="min-h-12 w-full rounded-full bg-green-800 px-4 text-base font-semibold text-white hover:bg-green-900 focus:outline-none focus:ring-4 focus:ring-green-800/40"
       >
         Abrir comprovante / Salvar em PDF
       </button>

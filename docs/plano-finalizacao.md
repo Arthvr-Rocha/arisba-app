@@ -22,7 +22,7 @@ Documento para os agentes que orquestram e executam (Gemini como orquestrador; C
 | D-7 | Página pública institucional **não** entra no app: será um **site separado** (ver `docs/site-arisba-brief.md`), que linka para o app. |
 | D-8 | Entrega Avulsa no Piloto recebe **comprovante de papel**, como hoje. Check-in de Entrega Avulsa no app fica para depois do Piloto. |
 | D-9 | Métricas do Piloto: Produtores cadastrados, NF-e cadastradas, Agendamentos × comparecimentos, tempo de Check-in por Produtor, satisfação (pergunta do operador). Maioria sai da planilha de Agendamentos do `/admin`. |
-| D-10 | Design: adotar padrões do **Material Design 3 só como tokens** no Tailwind (sem biblioteca de componentes MD3, sem fonte web). Em duas etapas: pequena agora (Fase 1.5), resto depois do Piloto com base no uso real. Ressalvas em `docs/design-md3.md`. |
+| D-10 | Design: adotar padrões do **Material Design 3 só como tokens** no Tailwind (sem biblioteca de componentes MD3, sem fonte web), com **`motion`** (`motion@14.14.0`) aprovado para animações de entrada, barra inferior e contadores, respeitando `prefers-reduced-motion`. Em duas etapas: pequena agora (Fase 1.5), resto depois do Piloto com base no uso real. Ressalvas em `docs/design-md3.md`. |
 | D-11 | Textos da interface (pedido da ARISBA, 26/11/2026): **não citar a ADAB** — usar "órgãos de fiscalização"; citar a lei por extenso ("Lei Federal nº 14.785, de 27 de dezembro de 2023"); em Meus Comprovantes: "guardar para apresentar, quando necessário, aos órgãos de fiscalização"; orientar "até devolver, armazenar em local coberto e ventilado". Código e docs internos podem seguir usando "ADAB". |
 | D-12 | O Check-in e o Comprovante de Devolução **espelham o Talão** (Grupos de Recebimento); o Agendamento segue com as 3 Categorias só como previsão. ADR `docs/adr/0001-checkin-por-grupos-do-talao.md`. |
 | D-13 | Dois papéis: **Gestor ARISBA** (`arisba_admin`, cria RIs, cancela Agendamentos e exporta a planilha) e **Operador ARISBA** (`arisba_operator`, Agendamentos e Check-in). ADR `docs/adr/0002-papeis-gestor-e-operador.md`. |
@@ -78,7 +78,7 @@ Decisões D-12 a D-15 (sessão de grilling de 27/11/2026, a partir do Talão). S
 - Design MD3, etapa 2: itens adiados de `docs/design-md3.md`, só os que o Piloto mostrar necessários.
 - Check-in de Entrega Avulsa no app (busca de Produtor exige revisar RLS/PII).
 - Mover `scheduled_date` dos Agendamentos ao mudar a data do RI.
-- Normalizar sufixo "-BA" também na agenda do Produtor.
+- ~~Normalizar sufixo "-BA" também na agenda do Produtor.~~ — resolvido em `src/lib/agenda/agenda-view.ts` (`F1.5-A`).
 - Gravar CEP do RI (migration).
 
 ## Anexo A — O que ainda falta saber da ARISBA

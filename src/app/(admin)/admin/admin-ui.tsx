@@ -7,15 +7,15 @@ import { ADMIN_STATUS_LABEL } from "@/lib/admin/admin-view";
 /** Peças visuais do painel: alto contraste, alvos de toque ≥ 48px (min-h-12). */
 
 export const primaryButton =
-  "min-h-12 rounded-lg bg-green-800 px-4 text-base font-semibold text-white hover:bg-green-900 " +
+  "min-h-12 rounded-full bg-green-800 px-4 text-base font-semibold text-white hover:bg-green-900 " +
   "focus:outline-none focus:ring-4 focus:ring-green-800/40 disabled:cursor-not-allowed disabled:opacity-50";
 
 export const secondaryButton =
-  "min-h-12 rounded-lg border-2 border-neutral-800 bg-white px-4 text-base font-semibold text-neutral-950 " +
+  "min-h-12 rounded-full border-2 border-neutral-800 bg-white px-4 text-base font-semibold text-neutral-950 " +
   "hover:bg-neutral-100 focus:outline-none focus:ring-4 focus:ring-neutral-800/30 disabled:cursor-not-allowed disabled:opacity-50";
 
 export const dangerButton =
-  "min-h-12 rounded-lg border-2 border-red-700 bg-white px-4 text-base font-semibold text-red-800 " +
+  "min-h-12 rounded-full border-2 border-red-700 bg-white px-4 text-base font-semibold text-red-800 " +
   "hover:bg-red-50 focus:outline-none focus:ring-4 focus:ring-red-700/30 disabled:cursor-not-allowed disabled:opacity-50";
 
 export const inputClass =
@@ -103,9 +103,11 @@ export function AdminDialog({ title, onClose, children }: { title: string; onClo
         event.preventDefault();
         onClose();
       }}
-      className="m-auto max-h-[92dvh] w-[min(calc(100%-1.5rem),36rem)] overflow-y-auto rounded-2xl bg-white p-0 text-neutral-950 shadow-2xl backdrop:bg-black/60"
+      // max-w-none: o navegador limita todo <dialog> modal a "100% − 38px" e, no celular,
+      // isso apertava o Check-in (e o quadro de assinatura) além da largura pedida aqui.
+      className="m-auto max-h-[94dvh] w-[min(calc(100%-0.75rem),36rem)] max-w-none overflow-y-auto rounded-2xl bg-white p-0 text-neutral-950 shadow-2xl backdrop:bg-black/60 sm:max-h-[92dvh] sm:w-[min(calc(100%-1.5rem),36rem)]"
     >
-      <div className="flex flex-col gap-4 p-5">
+      <div className="flex flex-col gap-4 p-3 sm:p-5">
         <h2 id={titleId} className="text-xl font-bold leading-snug">
           {title}
         </h2>

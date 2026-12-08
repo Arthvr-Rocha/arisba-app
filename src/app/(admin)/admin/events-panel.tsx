@@ -1,5 +1,6 @@
 "use client";
 
+import { RevealItem, RevealList } from "@/components/motion-ui";
 import { useMemo, useState } from "react";
 import { useConfirmDialog } from "@/components/confirm-dialog";
 import { formatWeekdayDate } from "@/lib/agenda/agenda-view";
@@ -120,12 +121,12 @@ export function EventsPanel({ service, events, appointments, today, online, onCh
           Nenhum RI nesta visão.
         </p>
       ) : (
-        <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <RevealList className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {visible.map((event) => {
             const load = loads.get(event.id) ?? emptyEventLoad();
             const past = event.event_date < today;
             return (
-              <li
+              <RevealItem
                 key={event.id}
                 className={`flex flex-col gap-3 rounded-xl border-2 bg-white p-4 ${event.is_active ? "border-neutral-300" : "border-dashed border-neutral-400"}`}
               >
@@ -188,10 +189,10 @@ export function EventsPanel({ service, events, appointments, today, online, onCh
                     </button>
                   </div>
                 )}
-              </li>
+              </RevealItem>
             );
           })}
-        </ul>
+        </RevealList>
       )}
 
       {canManage && editing && (

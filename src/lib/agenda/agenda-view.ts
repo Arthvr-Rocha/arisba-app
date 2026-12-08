@@ -26,12 +26,19 @@ export function normalizeMunicipality(name: string): string {
     .toLowerCase();
 }
 
-/** Municípios presentes nos RIs, em ordem alfabética (pt-BR), sem repetição. */
+const UF_SUFFIX = /\s*[-–/]\s*BA$/i;
+
+/** Chave do município: sem acento, caixa nem sufixo de UF ("Ilhéus - BA" = "ilheus"). */
+function municipalityMatchKey(name: string): string {
+  return normalizeMunicipality(name.trim().replace(UF_SUFFIX, ""));
+}
+
+/** Municípios presentes nos RIs, em ordem alfabética (pt-BR), sem repetição nem sufixo de UF. */
 export function municipalitiesOf(events: readonly Pick<Tables<"receiving_events">, "municipality">[]): string[] {
   const byKey = new Map<string, string>();
   for (const event of events) {
-    const key = normalizeMunicipality(event.municipality);
-    if (key && !byKey.has(key)) byKey.set(key, event.municipality.trim());
+    const key = municipalityMatchKey(event.municipality);
+    if (key && !byKey.has(key)) byKey.set(key, event.municipality.trim().replace(UF_SUFFIX, ""));
   }
   return [...byKey.values()].sort((a, b) => a.localeCompare(b, "pt-BR"));
 }
@@ -42,8 +49,8 @@ export function filterEventsByMunicipality<T extends Pick<Tables<"receiving_even
   municipality: string | null,
 ): T[] {
   if (!municipality) return [...events];
-  const key = normalizeMunicipality(municipality);
-  return events.filter((event) => normalizeMunicipality(event.municipality) === key);
+  const key = municipalityMatchKey(municipality);
+  return events.filter((event) => municipalityMatchKey(event.municipality) === key);
 }
 
 /**
@@ -52,8 +59,8 @@ export function filterEventsByMunicipality<T extends Pick<Tables<"receiving_even
  */
 export function initialMunicipalityFilter(options: readonly string[], profileMunicipality: string | null): string | null {
   if (!profileMunicipality) return null;
-  const key = normalizeMunicipality(profileMunicipality);
-  return options.find((option) => normalizeMunicipality(option) === key) ?? null;
+  const key = municipalityMatchKey(profileMunicipality);
+  return options.find((option) => municipalityMatchKey(option) === key) ?? null;
 }
 
 /**

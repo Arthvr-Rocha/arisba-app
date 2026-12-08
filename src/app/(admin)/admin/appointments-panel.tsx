@@ -1,5 +1,6 @@
 "use client";
 
+import { CountUp, RevealItem, RevealList } from "@/components/motion-ui";
 import { useMemo, useState } from "react";
 import { useConfirmDialog } from "@/components/confirm-dialog";
 import { phoneHref } from "@/lib/agenda/fixed-unit";
@@ -124,9 +125,11 @@ function ReceiptSummary({ appointment }: { appointment: AdminAppointment }) {
 
 function SummaryCard({ label, value, hint }: { label: string; value: number; hint?: string }) {
   return (
-    <div className="flex flex-col gap-1 rounded-xl border-2 border-neutral-300 bg-white p-3">
+    <div className="flex flex-col gap-1 surface-card p-3">
       <span className="text-sm font-semibold text-neutral-800">{label}</span>
-      <span className="text-2xl font-bold tabular-nums text-neutral-950">{value}</span>
+      <span className="text-2xl font-bold tabular-nums text-neutral-950">
+        <CountUp value={value} />
+      </span>
       {hint && <span className="text-xs text-neutral-800">{hint}</span>}
     </div>
   );
@@ -353,7 +356,7 @@ export function AppointmentsPanel({
           Nenhum agendamento com esses filtros.
         </p>
       ) : (
-        <ul className="flex flex-col gap-3">
+        <RevealList className="flex flex-col gap-3">
           {filtered.map((appointment) => {
             const volumes = appointmentVolumes(appointment);
             const phone = formatPhoneBR(appointment.producer?.phone ?? null);
@@ -361,7 +364,7 @@ export function AppointmentsPanel({
             const checkedInAt = formatBahiaDateTime(appointment.checked_in_at);
             const busy = busyId === appointment.id;
             return (
-              <li key={appointment.id} className="flex flex-col gap-3 rounded-xl border-2 border-neutral-300 bg-white p-4">
+              <RevealItem key={appointment.id} className="flex flex-col gap-3 surface-card p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="flex flex-col">
                     <p className="text-sm font-semibold text-neutral-800">
@@ -420,10 +423,10 @@ export function AppointmentsPanel({
                     {busy ? "Salvando…" : "Desfazer check-in"}
                   </button>
                 )}
-              </li>
+              </RevealItem>
             );
           })}
-        </ul>
+        </RevealList>
       )}
 
       {checkingIn && (

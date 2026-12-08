@@ -4,7 +4,7 @@ Registro da proposta de UI/UX em MD3 recebida em 26/11/2026 e do que foi decidid
 
 ## Princípio
 
-MD3 entra como **linguagem de design e tokens no Tailwind**, não como biblioteca. Padrões MD3 (cartões, chips, diálogos, barra de navegação) são feitos com Tailwind + `<dialog>` nativo. Motivos: CLAUDE.md §6.4 (sem dependências sem justificativa), peso no 3G do campo e funcionamento offline.
+MD3 entra como **linguagem de design e tokens no Tailwind**, sem biblioteca de componentes MD3 (Material Web, MUI). Padrões MD3 (cartões, chips, diálogos, barra de navegação) são feitos com Tailwind + `<dialog>` nativo; para animações sutis (entrada de listas, pílula da barra inferior, saudação e contadores do painel) foi aprovada a biblioteca **`motion`** (`motion@14.14.0`), respeitando `prefers-reduced-motion` (`MotionConfig reducedMotion="user"`). Motivos para não usar biblioteca de componentes: CLAUDE.md §6.4 (sem dependências sem justificativa), peso no 3G do campo e funcionamento offline.
 
 ## Etapa 1 — agora (Fase 1.5, um diff)
 
@@ -16,6 +16,7 @@ MD3 entra como **linguagem de design e tokens no Tailwind**, não como bibliotec
 | Badge da Agenda | Indicador na aba Agenda da barra inferior quando houver Agendamento próximo. |
 | Guia em abas | Uma aba por etapa (Tríplice Lavagem, perfuração, separação); `/guia` continua estático (`○`) e offline. |
 | Esqueletos | Placeholders enquanto o IndexedDB carrega, em vez de tela vazia. |
+| Animações | `motion@14.14.0` (`src/components/motion-ui.tsx`): entrada em sequência das listas, pílula da aba ativa na barra inferior, saudação de `/inicio` e contadores do `/admin`, respeitando `prefers-reduced-motion`. |
 
 Já atendido hoje (manter): alvos de toque ≥ 48px, anel de foco visível, fonte que respeita o tamanho do sistema, `safe-area-inset`.
 

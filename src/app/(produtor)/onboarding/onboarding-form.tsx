@@ -118,7 +118,7 @@ export function OnboardingForm({
       <button
         type="submit"
         disabled={pending}
-        className="min-h-12 w-full rounded-lg bg-green-800 px-4 text-lg font-semibold text-white hover:bg-green-900 focus:outline-none focus:ring-4 focus:ring-green-800/40 disabled:opacity-60"
+        className="min-h-12 w-full rounded-full bg-green-800 px-4 text-lg font-semibold text-white hover:bg-green-900 focus:outline-none focus:ring-4 focus:ring-green-800/40 disabled:opacity-60"
       >
         {pending ? "Salvando…" : mode === "profile" ? "Salvar alterações" : "Salvar e continuar"}
       </button>

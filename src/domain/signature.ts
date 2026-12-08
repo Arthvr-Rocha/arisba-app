@@ -35,19 +35,27 @@ function clamp(value: number, max: number): number {
   return Math.min(max, Math.max(0, Math.round(value)));
 }
 
-/** Traços do quadro (em px do elemento) → traço SVG no quadro fixo. */
+/**
+ * Traços do quadro (em px do elemento) → traço SVG no quadro fixo.
+ *
+ * Usa uma escala só (a que faz o quadro inteiro caber em 600×200) e centraliza:
+ * no celular o quadro é mais alto que 3:1 e a assinatura não pode sair achatada.
+ */
 export function strokesToSignaturePath(
   strokes: readonly (readonly SignaturePoint[])[],
   size: { width: number; height: number },
 ): string {
-  const scaleX = SIGNATURE_VIEWBOX.width / (size.width || 1);
-  const scaleY = SIGNATURE_VIEWBOX.height / (size.height || 1);
+  const width = size.width || 1;
+  const height = size.height || 1;
+  const scale = Math.min(SIGNATURE_VIEWBOX.width / width, SIGNATURE_VIEWBOX.height / height);
+  const offsetX = (SIGNATURE_VIEWBOX.width - width * scale) / 2;
+  const offsetY = (SIGNATURE_VIEWBOX.height - height * scale) / 2;
   const parts: string[] = [];
   for (const stroke of strokes) {
     const points: [number, number][] = [];
     for (const point of stroke) {
-      const x = clamp(point.x * scaleX, SIGNATURE_VIEWBOX.width);
-      const y = clamp(point.y * scaleY, SIGNATURE_VIEWBOX.height);
+      const x = clamp(offsetX + point.x * scale, SIGNATURE_VIEWBOX.width);
+      const y = clamp(offsetY + point.y * scale, SIGNATURE_VIEWBOX.height);
       const last = points[points.length - 1];
       if (!last || last[0] !== x || last[1] !== y) points.push([x, y]);
     }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { motion } from "motion/react";
 
 interface NavItem {
   href: string;
@@ -53,9 +54,9 @@ export function ProducerBottomNav() {
   return (
     <nav
       aria-label="Navegação principal"
-      className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-neutral-300 bg-white pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-x-0 bottom-0 z-40 rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_0_rgb(19_26_21/0.06),0_-10px_30px_-18px_rgb(19_26_21/0.35)]"
     >
-      <ul className="mx-auto grid max-w-md grid-cols-5">
+      <ul className="mx-auto grid max-w-md grid-cols-5 px-1 pt-1">
         {ITEMS.map((item) => {
           const active = pathname === item.href;
           return (
@@ -63,13 +64,24 @@ export function ProducerBottomNav() {
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-16 flex-col items-center justify-center gap-0.5 border-t-4 px-1 focus:outline-none focus-visible:ring-4 focus-visible:ring-green-900/40 ${
-                  active ? "border-green-900 font-bold text-green-950" : "border-transparent text-neutral-900"
+                className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl px-1 focus:outline-none focus-visible:ring-4 focus-visible:ring-green-900/40 ${
+                  active ? "font-bold text-green-950" : "text-neutral-900"
                 }`}
               >
-                <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6">
-                  {item.icon}
-                </svg>
+                {/* Indicador MD3: pílula verde atrás do ícone da aba ativa. */}
+                <span aria-hidden="true" className={`relative grid h-8 w-14 place-items-center ${active ? "text-white" : ""}`}>
+                  {active && (
+                    <motion.span
+                      className="absolute inset-0 rounded-full bg-green-800"
+                      initial={{ scaleX: 0.4, opacity: 0 }}
+                      animate={{ scaleX: 1, opacity: 1 }}
+                      transition={{ type: "spring", bounce: 0, duration: 0.45 }}
+                    />
+                  )}
+                  <svg viewBox="0 0 24 24" className="relative h-6 w-6">
+                    {item.icon}
+                  </svg>
+                </span>
                 <span className="text-[11px] font-semibold leading-tight">{item.label}</span>
               </Link>
             </li>

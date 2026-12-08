@@ -16,7 +16,7 @@ const stroke = {
 };
 
 const primaryButton =
-  "min-h-12 w-full rounded-lg bg-green-800 px-4 text-base font-semibold text-white hover:bg-green-900 " +
+  "min-h-12 w-full rounded-full bg-green-800 px-4 text-base font-semibold text-white hover:bg-green-900 " +
   "focus:outline-none focus:ring-4 focus:ring-green-800/40 disabled:opacity-60";
 
 function Row({ icon, children }: { icon: ReactNode; children: ReactNode }) {
@@ -108,7 +108,7 @@ export function ReceivingEventCard({
   onSchedule: () => void;
 }) {
   return (
-    <article className="flex flex-col gap-3 rounded-xl border-2 border-neutral-300 bg-white p-4">
+    <article className="flex flex-col gap-3 surface-card p-4">
       <div className="flex flex-col gap-1">
         <p className="text-sm font-semibold uppercase tracking-wide text-green-800">{event.municipality}</p>
         <h3 className="text-lg font-bold leading-snug text-neutral-950">{event.location_name}</h3>
@@ -158,7 +158,7 @@ export function AppointmentCard({
   const total = appointment.vol_lavaveis + appointment.vol_nao_lavaveis + appointment.vol_tampas_secundarias;
 
   return (
-    <article className="flex flex-col gap-3 rounded-xl border-2 border-neutral-300 bg-white p-4">
+    <article className="flex flex-col gap-3 surface-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-col gap-0.5">
           {isEvent && appointment.event && (

@@ -1,5 +1,6 @@
 "use client";
 
+import { RevealItem, RevealList } from "@/components/motion-ui";
 import { useEffect, useState } from "react";
 import { useConfirmDialog } from "@/components/confirm-dialog";
 import { todayInBahia } from "@/domain/deadlines";
@@ -185,18 +186,18 @@ export function PrazosView() {
             : "Nenhuma nota devolvida ainda."}
         </p>
       ) : (
-        <ul className="flex flex-col gap-3">
+        <RevealList className="flex flex-col gap-3">
           {visible.map((record) => (
-            <li key={record.id}>
+            <RevealItem key={record.id}>
               <NfeCard
                 record={record}
                 today={today}
                 onMarkReturned={(item) => void confirmReturned(item)}
                 onDelete={(item) => void confirmDelete(item)}
               />
-            </li>
+            </RevealItem>
           ))}
-        </ul>
+        </RevealList>
       )}
       {dialog}
     </div>

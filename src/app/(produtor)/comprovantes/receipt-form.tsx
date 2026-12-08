@@ -168,7 +168,7 @@ export function ReceiptForm({ today, appointments, fixedUnitName, onSubmit, onDo
         <button
           type="submit"
           disabled={saving || preparing || !online || !file}
-          className="min-h-12 w-full rounded-lg bg-green-800 px-4 text-lg font-semibold text-white hover:bg-green-900 focus:outline-none focus:ring-4 focus:ring-green-800/40 disabled:opacity-60"
+          className="min-h-12 w-full rounded-full bg-green-800 px-4 text-lg font-semibold text-white hover:bg-green-900 focus:outline-none focus:ring-4 focus:ring-green-800/40 disabled:opacity-60"
         >
           {saving ? "Enviando…" : "Guardar comprovante"}
         </button>

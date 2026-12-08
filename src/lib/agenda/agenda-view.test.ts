@@ -29,6 +29,15 @@ describe("municípios", () => {
     expect(filterEventsByMunicipality(events, null)).toHaveLength(4);
   });
 
+  it("RI gravado com sufixo de UF (\"Itabuna-BA\") é o mesmo município do perfil \"Itabuna\"", () => {
+    // Bug: o Produtor de Itabuna não via o RI salvo com a grafia antiga, e o filtro
+    // listava "Itabuna" e "Itabuna-BA" como dois municípios.
+    const mixed = [{ municipality: "Itabuna-BA" }, { municipality: "Itabuna" }, { municipality: "Ilhéus - BA" }];
+    expect(municipalitiesOf(mixed)).toEqual(["Ilhéus", "Itabuna"]);
+    expect(filterEventsByMunicipality(mixed, "Itabuna")).toHaveLength(2);
+    expect(initialMunicipalityFilter(municipalitiesOf(mixed), "Ilhéus-BA")).toBe("Ilhéus");
+  });
+
   it("filtro inicial usa o município do perfil só se houver RI nele", () => {
     expect(initialMunicipalityFilter(["Ilhéus", "Itabuna"], "ilheus")).toBe("Ilhéus");
     expect(initialMunicipalityFilter(["Ilhéus", "Itabuna"], "Coaraci")).toBeNull();

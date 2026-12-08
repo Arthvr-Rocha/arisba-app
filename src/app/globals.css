@@ -1,6 +1,44 @@
 @import "tailwindcss";
 
 /*
+ * Tokens visuais (D-10: padrões MD3 só como tokens no CSS, sem biblioteca de componentes MD3 nem fonte web).
+ * Fundo cinza-esverdeado, cartões brancos com sombra suave e cantos de 20px.
+ */
+@theme {
+  --color-surface: #eef1ee;
+  --radius-card: 1.25rem;
+  --shadow-card: 0 1px 2px rgb(19 26 21 / 0.05), 0 8px 24px -12px rgb(19 26 21 / 0.16);
+  --shadow-card-hover: 0 2px 4px rgb(19 26 21 / 0.06), 0 14px 30px -14px rgb(19 26 21 / 0.24);
+}
+
+/* Cartão de conteúdo (Agenda, Comprovantes, Guia, painel). */
+@utility surface-card {
+  border-radius: var(--radius-card);
+  background-color: #fff;
+  box-shadow: var(--shadow-card);
+}
+
+/* Cartão de destaque verde (saudação do Início). */
+@utility hero-card {
+  border-radius: var(--radius-card);
+  color: #fff;
+  background: linear-gradient(135deg, var(--color-green-800) 0%, var(--color-green-950) 100%);
+  box-shadow: 0 14px 30px -16px rgb(5 46 22 / 0.7);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(90% 80% at 100% 100%, rgb(134 239 172 / 0.28), transparent 60%);
+  }
+}
+
+/*
  * Comprovante de Devolução: "Salvar em PDF / Imprimir" (ticket 05).
  * Com o documento aberto (body.printing-receipt), a impressão mostra só ele,
  * em A4, sem a barra de botões nem o resto do app.

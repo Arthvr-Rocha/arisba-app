@@ -374,7 +374,7 @@ export function CheckInDialog({ service, staffName, appointment, online, onDone,
           <FieldError id={`${baseId}-notes-erro`} message={errors.notes} />
         </label>
 
-        <fieldset className="flex flex-col gap-4 rounded-lg border-2 border-neutral-300 p-3">
+        <fieldset className="flex flex-col gap-4 rounded-lg border-2 border-neutral-300 p-2 sm:p-3">
           <legend className="px-1 text-base font-bold text-neutral-950">Assinaturas (como no Talão)</legend>
           <SignaturePad
             label={`Devolvido por — ${deliveredByName(carrierName, producer?.name)}`}

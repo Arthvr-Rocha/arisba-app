@@ -50,7 +50,8 @@ describe("painéis do /admin (SSR)", () => {
     expect(html).toContain('href="tel:+5573999329734"');
     expect(html).toContain("Check-in em 10/12/2026 10:45 (horário da Bahia)");
     // Total sem cancelados: 3 agendamentos ativos × 13 embalagens.
-    expect(html).toMatch(/Total de embalagens<\/span><span[^>]*>39</);
+    // O número anima na tela; o valor certo vai num <span class="sr-only"> (leitor de tela).
+    expect(html).toMatch(/Total de embalagens<\/span><span[^>]*><span class="sr-only">39</);
   });
 
   it("lista vazia desabilita a exportação", () => {

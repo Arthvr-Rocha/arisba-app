@@ -1,5 +1,6 @@
 "use client";
 
+import { RevealItem, RevealList } from "@/components/motion-ui";
 import { useEffect, useState } from "react";
 import { useConfirmDialog } from "@/components/confirm-dialog";
 import {
@@ -174,9 +175,9 @@ export function AgendaView() {
                 : "Nenhum recebimento neste município. Veja os outros municípios ou a Unidade Fixa."}
             </p>
           ) : (
-            <ul className="flex flex-col gap-3">
+            <RevealList className="flex flex-col gap-3">
               {visibleEvents.map((event) => (
-                <li key={event.id}>
+                <RevealItem key={event.id}>
                   <ReceivingEventCard
                     event={event}
                     alreadyScheduled={scheduledEventIds.has(event.id)}
@@ -185,9 +186,9 @@ export function AgendaView() {
                       setTarget({ kind: "event", event });
                     }}
                   />
-                </li>
+                </RevealItem>
               ))}
-            </ul>
+            </RevealList>
           )}
         </div>
       ) : (
@@ -197,37 +198,37 @@ export function AgendaView() {
               Nenhuma entrega agendada. Escolha um recebimento na aba “Recebimentos”.
             </p>
           ) : (
-            <ul className="flex flex-col gap-3">
+            <RevealList className="flex flex-col gap-3">
               {upcoming.map((appointment) => (
-                <li key={appointment.id}>
+                <RevealItem key={appointment.id}>
                   <AppointmentCard
                     appointment={appointment}
                     today={state.today}
                     fixedUnitName={FIXED_UNIT.name}
                     onCancel={(item) => void confirmCancel(item)}
                   />
-                </li>
+                </RevealItem>
               ))}
-            </ul>
+            </RevealList>
           )}
 
           {history.length > 0 && (
-            <details className="rounded-xl border-2 border-neutral-300 bg-white p-4">
+            <details className="surface-card p-4">
               <summary className="min-h-12 cursor-pointer content-center text-base font-semibold text-neutral-950">
                 Histórico ({history.length})
               </summary>
-              <ul className="mt-3 flex flex-col gap-3">
+              <RevealList className="mt-3 flex flex-col gap-3">
                 {history.map((appointment) => (
-                  <li key={appointment.id}>
+                  <RevealItem key={appointment.id}>
                     <AppointmentCard
                       appointment={appointment}
                       today={state.today}
                       fixedUnitName={FIXED_UNIT.name}
                       onCancel={(item) => void confirmCancel(item)}
                     />
-                  </li>
+                  </RevealItem>
                 ))}
-              </ul>
+              </RevealList>
             </details>
           )}
         </div>

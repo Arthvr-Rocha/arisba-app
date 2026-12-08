@@ -40,7 +40,7 @@ export function ReceiptCard({
   const kind = fileKindLabel(receipt.mime_type);
 
   return (
-    <article className="flex flex-col gap-3 rounded-xl border-2 border-neutral-300 bg-white p-4">
+    <article className="flex flex-col gap-3 surface-card p-4">
       <span className="inline-flex w-fit items-center rounded-full border-2 border-neutral-700 bg-white px-3 py-1 text-sm font-bold text-neutral-900">
         Anexado por você
       </span>
@@ -96,7 +96,7 @@ export function ReceiptCard({
           type="button"
           onClick={onView}
           disabled={busy}
-          className="min-h-12 rounded-lg bg-green-800 px-3 text-base font-semibold text-white hover:bg-green-900 focus:outline-none focus:ring-4 focus:ring-green-800/40 disabled:opacity-60"
+          className="min-h-12 rounded-full bg-green-800 px-3 text-base font-semibold text-white hover:bg-green-900 focus:outline-none focus:ring-4 focus:ring-green-800/40 disabled:opacity-60"
         >
           {busy ? "Abrindo…" : "Ver comprovante"}
         </button>

@@ -148,7 +148,7 @@ export function SignaturePad({ label, onChange, error }: SignaturePadProps) {
           onPointerUp={end}
           onPointerCancel={end}
           onPointerLeave={end}
-          className="block aspect-[3/1] w-full cursor-crosshair touch-none select-none rounded-lg"
+          className="block aspect-[2/1] w-full cursor-crosshair touch-none select-none rounded-lg sm:aspect-[3/1]"
         />
         {empty && (
           <span className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-sm text-neutral-500">

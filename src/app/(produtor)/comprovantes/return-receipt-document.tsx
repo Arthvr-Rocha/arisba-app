@@ -224,7 +224,7 @@ export function ReturnReceiptDocument({ receipt, today, onClose }: ReturnReceipt
         <button
           type="button"
           onClick={print}
-          className="min-h-12 rounded-lg bg-green-800 px-4 text-base font-semibold text-white hover:bg-green-900 focus:outline-none focus:ring-4 focus:ring-green-800/40"
+          className="min-h-12 rounded-full bg-green-800 px-4 text-base font-semibold text-white hover:bg-green-900 focus:outline-none focus:ring-4 focus:ring-green-800/40"
         >
           Salvar em PDF / Imprimir
         </button>

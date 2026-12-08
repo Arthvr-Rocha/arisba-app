@@ -1,5 +1,6 @@
 "use client";
 
+import { RevealItem, RevealList } from "@/components/motion-ui";
 import { useEffect, useRef, useState } from "react";
 import { useConfirmDialog } from "@/components/confirm-dialog";
 import { FIXED_UNIT } from "@/lib/agenda/fixed-unit";
@@ -187,22 +188,22 @@ export function ComprovantesView() {
           <p className="text-base font-semibold text-neutral-900">
             {savedCount} de {entries.length} salvos no aparelho para mostrar ao fiscal sem internet.
           </p>
-          <ul className="flex flex-col gap-3">
+          <RevealList className="flex flex-col gap-3">
             {entries.map((entry) => {
               if (entry.kind === "issued") {
                 return (
-                  <li key={`emitido-${entry.receipt.id}`}>
+                  <RevealItem key={`emitido-${entry.receipt.id}`}>
                     <ReturnReceiptCard
                       receipt={entry.receipt}
                       today={state.today}
                       onOpen={() => setOpenDocument(entry.receipt)}
                     />
-                  </li>
+                  </RevealItem>
                 );
               }
               const receipt = entry.receipt;
               return (
-                <li key={receipt.id}>
+                <RevealItem key={receipt.id}>
                   <ReceiptCard
                     receipt={receipt}
                     today={state.today}
@@ -214,10 +215,10 @@ export function ComprovantesView() {
                     onSave={() => void handleSave(receipt)}
                     onDelete={() => void handleDelete(receipt)}
                   />
-                </li>
+                </RevealItem>
               );
             })}
-          </ul>
+          </RevealList>
         </>
       )}
 

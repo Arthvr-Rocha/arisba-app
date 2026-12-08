@@ -120,7 +120,7 @@ export function NfeCard({ record, today, onMarkReturned, onDelete }: NfeCardProp
           <button
             type="button"
             onClick={() => onMarkReturned(record)}
-            className="min-h-12 rounded-lg bg-green-800 px-3 text-base font-semibold text-white hover:bg-green-900 focus:outline-none focus:ring-4 focus:ring-green-800/40"
+            className="min-h-12 rounded-full bg-green-800 px-3 text-base font-semibold text-white hover:bg-green-900 focus:outline-none focus:ring-4 focus:ring-green-800/40"
           >
             Marcar como devolvida
           </button>

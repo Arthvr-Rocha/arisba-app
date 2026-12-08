@@ -24,7 +24,7 @@ const inputClass =
   "min-h-12 w-full rounded-lg border-2 border-neutral-700 bg-white px-3 text-lg text-neutral-950 " +
   "focus:border-green-800 focus:outline-none focus:ring-2 focus:ring-green-800/40 aria-[invalid=true]:border-red-700";
 const primaryButton =
-  "min-h-12 w-full rounded-lg bg-green-800 px-4 text-lg font-semibold text-white hover:bg-green-900 " +
+  "min-h-12 w-full rounded-full bg-green-800 px-4 text-lg font-semibold text-white hover:bg-green-900 " +
   "focus:outline-none focus:ring-4 focus:ring-green-800/40 disabled:opacity-60";
 const secondaryButton =
   "min-h-12 w-full rounded-lg border-2 border-neutral-800 px-4 text-lg font-semibold text-neutral-950 " +

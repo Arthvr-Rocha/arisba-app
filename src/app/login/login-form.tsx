@@ -24,10 +24,10 @@ const inputClass =
   "min-h-12 w-full rounded-lg border-2 border-neutral-700 bg-white px-3 text-lg text-neutral-950 " +
   "focus:border-green-800 focus:outline-none focus:ring-2 focus:ring-green-800/40";
 const primaryButtonClass =
-  "min-h-12 w-full rounded-lg bg-green-800 px-4 text-lg font-semibold text-white " +
+  "min-h-12 w-full rounded-full bg-green-800 px-4 text-lg font-semibold text-white " +
   "hover:bg-green-900 focus:outline-none focus:ring-4 focus:ring-green-800/40 disabled:opacity-60";
 const secondaryButtonClass =
-  "min-h-12 w-full rounded-lg border-2 border-green-800 px-4 text-base font-semibold text-green-900 " +
+  "min-h-12 w-full rounded-full border-2 border-green-800 px-4 text-base font-semibold text-green-900 " +
   "hover:bg-green-50 focus:outline-none focus:ring-4 focus:ring-green-800/30";
 
 export function LoginForm({ next, initialError }: { next: string; initialError: string | null }) {
@@ -109,7 +109,7 @@ export function LoginForm({ next, initialError }: { next: string; initialError: 
           role="tab"
           aria-selected={mode !== "magic"}
           onClick={() => switchMode("signin")}
-          className={`min-h-12 rounded-lg border-2 px-3 text-base font-semibold ${
+          className={`min-h-12 rounded-full border-2 px-3 text-base font-semibold ${
             mode !== "magic" ? "border-green-800 bg-green-800 text-white" : "border-neutral-700 text-neutral-900"
           }`}
         >
@@ -120,7 +120,7 @@ export function LoginForm({ next, initialError }: { next: string; initialError: 
           role="tab"
           aria-selected={mode === "magic"}
           onClick={() => switchMode("magic")}
-          className={`min-h-12 rounded-lg border-2 px-3 text-base font-semibold ${
+          className={`min-h-12 rounded-full border-2 px-3 text-base font-semibold ${
             mode === "magic" ? "border-green-800 bg-green-800 text-white" : "border-neutral-700 text-neutral-900"
           }`}
         >

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { MotionProvider } from "@/components/motion-ui";
 import { OfflineBanner } from "@/components/offline-banner";
 import { PwaRegister } from "@/components/pwa-register";
 import { THEME_COLOR } from "./manifest";
@@ -30,9 +31,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR">
-      <body className="min-h-dvh bg-slate-50 text-neutral-950 antialiased">
+      <body className="min-h-dvh bg-surface text-neutral-950 antialiased">
         <OfflineBanner />
-        {children}
+        <MotionProvider>{children}</MotionProvider>
         <PwaRegister />
       </body>
     </html>

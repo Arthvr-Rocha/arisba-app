@@ -45,6 +45,40 @@ describe("strokesToSignaturePath", () => {
     expect(strokesToSignaturePath([[{ x: 30, y: 40 }], []], { width: 600, height: 200 })).toBe("M30 40 L30 40");
     expect(strokesToSignaturePath([], { width: 600, height: 200 })).toBe("");
   });
+
+  it("quadro mais alto (celular, 2:1): mantém a proporção e centraliza, sem achatar", () => {
+    // Quadro de 300×150 px. Escala única = min(600/300, 200/150) = 4/3;
+    // o desenho ocupa 400 de largura, centralizado (margem de 100 de cada lado).
+    const path = strokesToSignaturePath(
+      [
+        [
+          { x: 0, y: 0 },
+          { x: 150, y: 75 },
+          { x: 300, y: 150 },
+        ],
+      ],
+      { width: 300, height: 150 },
+    );
+    expect(path).toBe("M100 0 L300 100 L500 200");
+  });
+
+  it("um círculo desenhado num quadro 2:1 continua redondo no Comprovante", () => {
+    // Quadrado de 60×60 px num quadro de 320×160: largura e altura gravadas iguais.
+    const path = strokesToSignaturePath(
+      [
+        [
+          { x: 100, y: 50 },
+          { x: 160, y: 50 },
+          { x: 160, y: 110 },
+        ],
+      ],
+      { width: 320, height: 160 },
+    );
+    const numbers = path.match(/\d+/g)?.map(Number) ?? [];
+    const xs = numbers.filter((_, index) => index % 2 === 0);
+    const ys = numbers.filter((_, index) => index % 2 === 1);
+    expect(Math.max(...xs) - Math.min(...xs)).toBe(Math.max(...ys) - Math.min(...ys));
+  });
 });
 
 describe("signatureProblem", () => {
