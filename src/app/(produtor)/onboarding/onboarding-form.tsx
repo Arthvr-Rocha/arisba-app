@@ -1,10 +1,14 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { CpfCnpjField } from "@/components/cpf-cnpj-field";
+import { MunicipalityPicker } from "@/components/municipality-picker";
+import { ARISBA_REGION_MUNICIPALITIES, BAHIA_MUNICIPALITIES, prioritizeMunicipalities } from "@/domain/bahia-municipalities";
 import { cpfCnpjKindOf } from "@/domain/cpf-cnpj";
 import { saveProducerProfile, type OnboardingField, type OnboardingState, type ProfileFormMode } from "./actions";
-import { SOUTH_BAHIA_MUNICIPALITIES } from "./municipalities";
+
+/** Os 417 municípios da Bahia, com a região da ARISBA no topo. */
+const MUNICIPALITY_OPTIONS = prioritizeMunicipalities(BAHIA_MUNICIPALITIES, ARISBA_REGION_MUNICIPALITIES);
 
 const inputClass =
   "min-h-12 w-full rounded-lg border-2 border-neutral-700 bg-white px-3 text-lg text-neutral-950 " +
@@ -46,6 +50,45 @@ function Field({ field, label, hint, state, inputProps }: FieldProps) {
   );
 }
 
+/**
+ * Município com pesquisa (o `<datalist>` antigo não mostrava a lista na maioria
+ * dos celulares). O valor vai para o formulário num campo escondido.
+ */
+function MunicipalityField({ state }: { state: OnboardingState }) {
+  const [value, setValue] = useState(state.values.municipality ?? "");
+  const error = state.fieldErrors.municipality;
+  const describedBy = error ? "municipality-error" : "municipality-hint";
+  return (
+    <div className="flex flex-col gap-1">
+      <span id="municipality-label" className="text-base font-semibold text-neutral-950">
+        Município
+      </span>
+      <input type="hidden" name="municipality" value={value} />
+      <MunicipalityPicker
+        id="municipality"
+        labelId="municipality-label"
+        value={value}
+        onChange={setValue}
+        invalid={Boolean(error)}
+        describedBy={describedBy}
+        options={MUNICIPALITY_OPTIONS}
+        priorityCount={ARISBA_REGION_MUNICIPALITIES.length}
+        priorityLabel="Região da ARISBA"
+        restLabel="Outros municípios da Bahia"
+      />
+      {error ? (
+        <span id="municipality-error" className="text-sm font-semibold text-red-800">
+          {error}
+        </span>
+      ) : (
+        <span id="municipality-hint" className="text-sm font-normal text-neutral-700">
+          Toque e escolha da lista. Para achar mais rápido, digite parte do nome.
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function OnboardingForm({
   initialValues,
   mode = "onboarding",
@@ -68,18 +111,7 @@ export function OnboardingForm({
         state={state}
         inputProps={{ autoComplete: "name", required: true, maxLength: 120 }}
       />
-      <Field
-        field="municipality"
-        label="Município"
-        hint="Comece a digitar e escolha da lista, ou escreva o nome."
-        state={state}
-        inputProps={{ list: "municipios-sul-bahia", autoComplete: "address-level2", required: true, maxLength: 80 }}
-      />
-      <datalist id="municipios-sul-bahia">
-        {SOUTH_BAHIA_MUNICIPALITIES.map((municipality) => (
-          <option key={municipality} value={municipality} />
-        ))}
-      </datalist>
+      <MunicipalityField state={state} />
       <Field
         field="propertyName"
         label="Nome da propriedade / fazenda (opcional)"

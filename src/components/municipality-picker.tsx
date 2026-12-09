@@ -13,6 +13,13 @@ interface MunicipalityPickerProps {
   invalid?: boolean;
   describedBy?: string;
   options?: readonly string[];
+  /**
+   * Quantos dos primeiros `options` formam o grupo em destaque (ex.: região da
+   * ARISBA). Com a pesquisa vazia, a lista mostra os títulos dos dois grupos.
+   */
+  priorityCount?: number;
+  priorityLabel?: string;
+  restLabel?: string;
 }
 
 /**
@@ -29,6 +36,9 @@ export function MunicipalityPicker({
   invalid,
   describedBy,
   options = BAHIA_MUNICIPALITIES,
+  priorityCount = 0,
+  priorityLabel = "Mais próximos",
+  restLabel = "Outros municípios",
 }: MunicipalityPickerProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -40,6 +50,7 @@ export function MunicipalityPicker({
   const optionId = (index: number) => `${baseId}-opcao-${index}`;
 
   const results = useMemo(() => searchMunicipalities(options, query), [options, query]);
+  const showGroups = priorityCount > 0 && query.trim() === "";
   const selected = findMunicipality(options, value);
 
   function openPanel() {
@@ -161,7 +172,18 @@ export function MunicipalityPicker({
             {results.map((municipality, index) => {
               const isSelected = municipality === selected;
               const isActive = index === active;
-              return (
+              const groupTitle =
+                showGroups && index === 0 ? priorityLabel : showGroups && index === priorityCount ? restLabel : null;
+              return [
+                groupTitle && (
+                  <li
+                    key={`grupo-${index}`}
+                    aria-hidden="true"
+                    className="px-3 pb-1 pt-3 text-sm font-bold uppercase tracking-wide text-green-800 first:pt-1"
+                  >
+                    {groupTitle}
+                  </li>
+                ),
                 <li
                   key={municipality}
                   id={optionId(index)}
@@ -177,8 +199,8 @@ export function MunicipalityPicker({
                 >
                   {municipality}
                   {isSelected && <span aria-hidden="true">✓</span>}
-                </li>
-              );
+                </li>,
+              ];
             })}
           </ul>
         </div>

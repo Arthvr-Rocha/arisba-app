@@ -14,7 +14,7 @@ import {
 } from "@/lib/admin/admin-view";
 import { formatIsoDateBR } from "@/lib/nfe/deadline-view";
 import { AdminDialog, FieldError, Notice, inputClass, labelClass, primaryButton, secondaryButton } from "./admin-ui";
-import { MunicipalityPicker } from "./municipality-picker";
+import { MunicipalityPicker } from "@/components/municipality-picker";
 
 interface EventFormDialogProps {
   service: AdminService;

@@ -424,3 +424,41 @@ export const BAHIA_MUNICIPALITIES = [
 ] as const;
 
 export type BahiaMunicipality = (typeof BAHIA_MUNICIPALITIES)[number];
+
+/** Principais municípios do Sul da Bahia atendidos pela ARISBA (vêm primeiro no cadastro do Produtor). */
+export const ARISBA_REGION_MUNICIPALITIES: readonly BahiaMunicipality[] = [
+  "Ilhéus",
+  "Itabuna",
+  "Una",
+  "Uruçuca",
+  "Buerarema",
+  "Itajuípe",
+  "Coaraci",
+  "Camacan",
+  "Canavieiras",
+  "Mascote",
+  "Santa Luzia",
+  "São José da Vitória",
+  "Barro Preto",
+  "Itapé",
+  "Almadina",
+  "Floresta Azul",
+  "Ibicaraí",
+  "Ibirapitanga",
+  "Ubaitaba",
+  "Aurelino Leal",
+  "Maraú",
+  "Itacaré",
+];
+
+/**
+ * Lista com os municípios de `priority` primeiro (ordem alfabética pt-BR) e o
+ * resto de `all` depois, na ordem original. Nomes de `priority` fora de `all`
+ * são ignorados; nada se repete.
+ */
+export function prioritizeMunicipalities(all: readonly string[], priority: readonly string[]): string[] {
+  const wanted = new Set(priority);
+  const first = all.filter((name) => wanted.has(name)).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const firstSet = new Set(first);
+  return [...first, ...all.filter((name) => !firstSet.has(name))];
+}

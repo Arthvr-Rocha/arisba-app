@@ -13,7 +13,7 @@ import { AppointmentsPanel } from "./appointments-panel";
 import { CheckInDialog, GroupAdder, mergeLine } from "./check-in-dialog";
 import { EventFormDialog } from "./event-form-dialog";
 import { EventsPanel } from "./events-panel";
-import { MunicipalityPicker } from "./municipality-picker";
+import { MunicipalityPicker } from "@/components/municipality-picker";
 
 /** Fumaça de renderização (SSR): os painéis montam com dados reais de exemplo, sem erro de runtime. */
 const now = () => new Date("2026-12-01T15:00:00Z");
