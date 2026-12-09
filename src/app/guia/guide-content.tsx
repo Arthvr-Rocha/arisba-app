@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { PACKAGING_ICON_PATHS } from "@/components/packaging-icon";
 import { getMeta, setMeta } from "@/lib/offline/db";
 
@@ -17,6 +17,8 @@ interface Step {
 interface Section {
   id: string;
   title: string;
+  /** Nome curto na aba. */
+  tab: string;
   appliesTo: string;
   icon: ReactNode;
   note?: ReactNode;
@@ -39,6 +41,7 @@ const iconStroke = {
 const SECTIONS: Section[] = [
   {
     id: "triplice",
+    tab: "Tríplice",
     title: "1. Tríplice lavagem",
     appliesTo: "Embalagens rígidas laváveis (plástico ou metal) de produto que se mistura com água.",
     note: (
@@ -59,6 +62,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: "pressao",
+    tab: "Pressão",
     title: "2. Lavagem sob pressão",
     appliesTo: "Alternativa à tríplice lavagem, para pulverizadores com equipamento de lavagem.",
     icon: (
@@ -77,6 +81,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: "nao-lavaveis",
+    tab: "Não laváveis",
     title: "3. Não laváveis e flexíveis",
     appliesTo: "Sacos plásticos ou de papel, papelão contaminado e embalagens rasgadas ou danificadas.",
     icon: PACKAGING_ICON_PATHS.nao_lavaveis,
@@ -88,6 +93,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: "tampas",
+    tab: "Tampas",
     title: "4. Tampas e embalagens secundárias",
     appliesTo: "Tampas, caixas de papelão e embalagens que não tiveram contato com o produto.",
     icon: PACKAGING_ICON_PATHS.tampas_secundarias,
@@ -99,6 +105,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: "prazos",
+    tab: "Prazos",
     title: "5. Prazos e fiscalização",
     appliesTo: "Lei Federal nº 14.785, de 27 de dezembro de 2023, e órgãos de fiscalização.",
     icon: (
@@ -150,20 +157,81 @@ export function GuideContent() {
     setMeta(CHECKLIST_META_KEY, next).catch(() => {});
   }
 
+  const [activeIndex, setActiveIndex] = useState(0);
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  function selectTab(index: number, focus: boolean) {
+    const next = (index + SECTIONS.length) % SECTIONS.length;
+    setActiveIndex(next);
+    if (focus) tabRefs.current[next]?.focus();
+  }
+
+  function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const moves: Record<string, number> = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: SECTIONS.length - 1 };
+    const target = moves[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    selectTab(target, true);
+  }
+
   const total = SECTIONS.reduce((sum, section) => sum + section.steps.length, 0);
   const done = Object.values(checked).filter(Boolean).length;
+  const nextSection = SECTIONS[activeIndex + 1];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <p className="text-base font-semibold text-neutral-900" aria-live="polite">
         {done} de {total} passos marcados
       </p>
 
-      {SECTIONS.map((section) => (
+      {/* Abas por etapa (padrão WAI-ARIA): setas, Home e End trocam de aba. */}
+      <div
+        role="tablist"
+        aria-label="Etapas do guia"
+        className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]"
+      >
+        {SECTIONS.map((section, index) => {
+          const selected = index === activeIndex;
+          const stepsDone = section.steps.filter((step) => checked[step.id] === true).length;
+          const complete = stepsDone === section.steps.length;
+          return (
+            <button
+              key={section.id}
+              ref={(element) => {
+                tabRefs.current[index] = element;
+              }}
+              type="button"
+              role="tab"
+              id={`guia-aba-${section.id}`}
+              aria-selected={selected}
+              aria-controls={`guia-painel-${section.id}`}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => selectTab(index, false)}
+              onKeyDown={(event) => onTabKeyDown(event, index)}
+              className={`flex min-h-12 shrink-0 snap-start flex-col items-center justify-center rounded-2xl border-2 px-3 py-1 leading-tight focus:outline-none focus-visible:ring-4 focus-visible:ring-green-800/40 ${
+                selected
+                  ? "border-green-800 bg-green-800 text-white"
+                  : "border-neutral-300 bg-white text-neutral-950 hover:border-green-800"
+              }`}
+            >
+              <span className="text-base font-bold">{section.tab}</span>
+              <span className={`text-sm font-semibold ${selected ? "text-green-50" : complete ? "text-green-800" : "text-neutral-700"}`}>
+                {complete ? "✓ " : ""}
+                {stepsDone}/{section.steps.length}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {SECTIONS.map((section, index) => (
         <section
           key={section.id}
-          aria-labelledby={`${section.id}-title`}
-          className="flex flex-col gap-3 rounded-xl border-2 border-neutral-300 bg-white p-4"
+          id={`guia-painel-${section.id}`}
+          role="tabpanel"
+          aria-labelledby={`guia-aba-${section.id}`}
+          hidden={index !== activeIndex}
+          className="flex flex-col gap-3 surface-card p-4"
         >
           <div className="flex items-start gap-3">
             <svg viewBox="0 0 56 56" aria-hidden="true" className="h-14 w-14 shrink-0 text-green-900">
@@ -205,6 +273,19 @@ export function GuideContent() {
               );
             })}
           </ol>
+
+          {nextSection && index === activeIndex && (
+            <button
+              type="button"
+              onClick={() => {
+                selectTab(activeIndex + 1, true);
+                tabRefs.current[activeIndex + 1]?.scrollIntoView({ block: "nearest", inline: "center" });
+              }}
+              className="min-h-12 w-full rounded-full bg-green-800 px-4 text-lg font-semibold text-white hover:bg-green-900 focus:outline-none focus:ring-4 focus:ring-green-800/40"
+            >
+              Próxima etapa: {nextSection.tab} →
+            </button>
+          )}
         </section>
       ))}
 
@@ -212,7 +293,7 @@ export function GuideContent() {
         type="button"
         onClick={() => persist({})}
         disabled={done === 0}
-        className="min-h-12 w-full rounded-lg border-2 border-neutral-800 px-4 text-lg font-semibold text-neutral-950 hover:bg-neutral-100 focus:outline-none focus:ring-4 focus:ring-neutral-800/30 disabled:opacity-50"
+        className="min-h-12 w-full rounded-full border-2 border-neutral-800 px-4 text-lg font-semibold text-neutral-950 hover:bg-neutral-100 focus:outline-none focus:ring-4 focus:ring-neutral-800/30 disabled:opacity-50"
       >
         Limpar marcações
       </button>

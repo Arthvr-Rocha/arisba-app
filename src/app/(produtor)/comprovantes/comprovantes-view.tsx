@@ -1,5 +1,6 @@
 "use client";
 
+import { ListSkeleton } from "@/components/list-skeleton";
 import { RevealItem, RevealList } from "@/components/motion-ui";
 import { useEffect, useRef, useState } from "react";
 import { useConfirmDialog } from "@/components/confirm-dialog";
@@ -177,7 +178,7 @@ export function ComprovantesView() {
       </button>
 
       {state.phase === "loading" ? (
-        <p className="text-lg text-neutral-800">Carregando seus comprovantes…</p>
+        <ListSkeleton label="Carregando seus comprovantes…" />
       ) : entries.length === 0 ? (
         <p className="rounded-lg border-2 border-dashed border-neutral-400 p-4 text-lg text-neutral-800">
           Nenhum comprovante ainda. Quando a ARISBA fizer o check-in da sua entrega, o comprovante aparece aqui sozinho.

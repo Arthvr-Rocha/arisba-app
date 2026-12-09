@@ -1,5 +1,6 @@
 "use client";
 
+import { ListSkeleton } from "@/components/list-skeleton";
 import { RevealItem, RevealList } from "@/components/motion-ui";
 import { useEffect, useState } from "react";
 import { useConfirmDialog } from "@/components/confirm-dialog";
@@ -178,7 +179,7 @@ export function PrazosView() {
       </div>
 
       {state.phase === "loading" ? (
-        <p className="text-lg text-neutral-800">Carregando suas notas…</p>
+        <ListSkeleton label="Carregando suas notas…" />
       ) : visible.length === 0 ? (
         <p className="rounded-lg border-2 border-dashed border-neutral-400 p-4 text-lg text-neutral-800">
           {tab === "pending"

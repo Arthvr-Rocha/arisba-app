@@ -1,4 +1,5 @@
 import { isoWeekday } from "@/domain/appointments";
+import { calculateDaysRemaining } from "@/domain/deadlines";
 import type { Tables } from "@/lib/database.types";
 import type { LocalAppointment } from "@/lib/offline/db";
 import { formatIsoDateBR } from "@/lib/nfe/deadline-view";
@@ -78,6 +79,27 @@ export function splitMyAppointments(
     .filter((a) => !(a.status === "scheduled" && a.scheduled_date >= today))
     .sort((a, b) => b.scheduled_date.localeCompare(a.scheduled_date));
   return { upcoming, history };
+}
+
+/** Janela do aviso na aba Agenda: entrega de hoje até daqui a 7 dias. */
+export const APPOINTMENT_SOON_DAYS = 7;
+
+/**
+ * Dias até o Agendamento ativo mais próximo, se ele cair de hoje (0) até
+ * `APPOINTMENT_SOON_DAYS`; senão `null`. `today` vem de `todayInBahia()`.
+ */
+export function nextAppointmentWithinDays(
+  appointments: readonly Pick<LocalAppointment, "status" | "scheduled_date">[],
+  today: string,
+): number | null {
+  let nearest: number | null = null;
+  for (const appointment of appointments) {
+    if (appointment.status !== "scheduled") continue;
+    const days = calculateDaysRemaining(appointment.scheduled_date, today);
+    if (days < 0 || days > APPOINTMENT_SOON_DAYS) continue;
+    if (nearest === null || days < nearest) nearest = days;
+  }
+  return nearest;
 }
 
 export const APPOINTMENT_STATUS_LABEL: Record<LocalAppointment["status"], string> = {

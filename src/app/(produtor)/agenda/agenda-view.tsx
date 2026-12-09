@@ -1,5 +1,6 @@
 "use client";
 
+import { ListSkeleton } from "@/components/list-skeleton";
 import { RevealItem, RevealList } from "@/components/motion-ui";
 import { useEffect, useState } from "react";
 import { useConfirmDialog } from "@/components/confirm-dialog";
@@ -146,7 +147,7 @@ export function AgendaView() {
       </div>
 
       {state.phase === "loading" ? (
-        <p className="text-lg text-neutral-800">Carregando a agenda…</p>
+        <ListSkeleton label="Carregando a agenda…" />
       ) : tab === "events" ? (
         <div className="flex flex-col gap-4">
           <FixedUnitCard info={FIXED_UNIT} onSchedule={() => setTarget({ kind: "fixed_unit", name: FIXED_UNIT.name, openingHours: FIXED_UNIT.openingHours })} />
