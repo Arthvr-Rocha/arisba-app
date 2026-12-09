@@ -9,22 +9,11 @@ export type AppointmentStatus = Tables<"appointments">["status"];
 /** Dados do produtor exibidos ao operador (`profiles` não tem e-mail). CPF/CNPJ para conferir no Check-in. */
 export type AdminProducer = Pick<Tables<"profiles">, "id" | "name" | "municipality" | "property_name" | "phone" | "cpf_cnpj">;
 
-/** Comprovante de Devolução como o painel lê (via da ARISBA). */
-export type AdminReceipt = Pick<
-  Tables<"return_receipts">,
-  | "id"
-  | "receipt_number"
-  | "status"
-  | "issued_at"
-  | "issued_by_name"
-  | "carrier_name"
-  | "carrier_document"
-  | "notes"
-  | "cancelled_at"
-  | "cancelled_by_name"
-  | "received_signature"
-  | "delivered_signature"
-> & { items: ReceivedLine[] };
+/**
+ * Comprovante de Devolução como o painel lê (via da ARISBA): a linha inteira,
+ * para o painel abrir o mesmo documento do Produtor e salvar em PDF.
+ */
+export type AdminReceipt = Omit<Tables<"return_receipts">, "items"> & { items: ReceivedLine[] };
 
 /** Recorte do RI vinculado ao agendamento. */
 export type AdminEventSnapshot = Pick<

@@ -75,7 +75,7 @@ export const ADMIN_PAGE_SIZE = 1000;
 export const ADMIN_APPOINTMENT_SELECT =
   "*, producer:profiles!appointments_user_id_fkey(id, name, municipality, property_name, phone, cpf_cnpj), " +
   "event:receiving_events!appointments_receiving_event_id_fkey(id, municipality, location_name, address, event_date, start_time, end_time, is_active), " +
-  "receipts:return_receipts!return_receipts_appointment_id_fkey(id, receipt_number, status, issued_at, issued_by_name, items, carrier_name, carrier_document, notes, cancelled_at, cancelled_by_name, received_signature, delivered_signature)";
+  "receipts:return_receipts!return_receipts_appointment_id_fkey(*)";
 
 type RpcJson = Record<string, unknown> | null;
 

@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { returnReceiptFixture } from "@/lib/receipts/return-receipt.test-helpers";
 import { ReturnReceiptCard } from "./return-receipt-card";
-import { ReturnReceiptSheet } from "./return-receipt-document";
+import { ReturnReceiptSheet } from "@/components/return-receipt-document";
 
 describe("Comprovante de Devolução na Carteira (SSR)", () => {
   it("cartão: selo da ARISBA, número, local, linhas, quem recebeu, guarda e botão de PDF", () => {

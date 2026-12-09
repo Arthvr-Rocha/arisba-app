@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { useConfirmDialog } from "@/components/confirm-dialog";
 import { phoneHref } from "@/lib/agenda/fixed-unit";
 import type { AdminService } from "@/lib/admin/admin-service";
+import { ReturnReceiptDocument } from "@/components/return-receipt-document";
 import { SignatureImage } from "@/components/signature";
 import {
   currentReceipt,
@@ -89,7 +90,8 @@ function ReceiptSignatures({ receipt, deliveredBy }: { receipt: AdminReceipt; de
 }
 
 /** Comprovante do Agendamento: número, quem recebeu, linhas e Portador; ou o último cancelado. */
-function ReceiptSummary({ appointment }: { appointment: AdminAppointment }) {
+function ReceiptSummary({ appointment, today }: { appointment: AdminAppointment; today: string }) {
+  const [documentOpen, setDocumentOpen] = useState(false);
   const receipt = currentReceipt(appointment);
   if (receipt) {
     const issuedAt = formatBahiaDateTime(receipt.issued_at);
@@ -108,6 +110,15 @@ function ReceiptSummary({ appointment }: { appointment: AdminAppointment }) {
         <p className="text-sm text-neutral-900">{sortLines(receipt.items).map(describeLine).join(" · ")}</p>
         {receipt.notes && <p className="text-sm text-neutral-900">Obs. do Check-in: {receipt.notes}</p>}
         <ReceiptSignatures receipt={receipt} deliveredBy={deliveredByName(receipt.carrier_name, appointment.producer?.name)} />
+        <button
+          type="button"
+          onClick={() => setDocumentOpen(true)}
+          aria-label={`Abrir o Comprovante ${receipt.receipt_number} para salvar em PDF ou imprimir`}
+          className="mt-1 min-h-12 self-start rounded-full border-2 border-green-800 bg-white px-4 text-base font-semibold text-green-900 hover:bg-green-100 focus:outline-none focus:ring-4 focus:ring-green-800/40"
+        >
+          Abrir comprovante / Salvar em PDF
+        </button>
+        {documentOpen && <ReturnReceiptDocument receipt={receipt} today={today} onClose={() => setDocumentOpen(false)} />}
       </div>
     );
   }
@@ -394,7 +405,7 @@ export function AppointmentsPanel({
                 </p>
                 {appointment.notes && <p className="text-base text-neutral-800">Obs.: {appointment.notes}</p>}
                 {checkedInAt && <p className="text-sm font-semibold text-green-900">Check-in em {checkedInAt} (horário da Bahia)</p>}
-                <ReceiptSummary appointment={appointment} />
+                <ReceiptSummary appointment={appointment} today={today} />
 
                 {appointment.status === "scheduled" && (
                   <div className={`grid grid-cols-1 gap-2 ${canCancel ? "sm:grid-cols-2" : "sm:max-w-xs"}`}>

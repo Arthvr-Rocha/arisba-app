@@ -13,6 +13,7 @@ import { AppointmentsPanel } from "./appointments-panel";
 import { CheckInDialog, GroupAdder, mergeLine } from "./check-in-dialog";
 import { EventFormDialog } from "./event-form-dialog";
 import { EventsPanel } from "./events-panel";
+import { ReceiptsPanel } from "./receipts-panel";
 import { MunicipalityPicker } from "@/components/municipality-picker";
 
 /** Fumaça de renderização (SSR): os painéis montam com dados reais de exemplo, sem erro de runtime. */
@@ -207,6 +208,65 @@ describe("painéis do /admin (SSR)", () => {
     expect(html).toContain('d="M30 150 L120 100 L210 160 L300 110"');
     expect(html).toContain("Comprovante ARISBA-2026-000001 cancelado por Gerente Teste em 10/12/2026 11:00.");
     expect(html).not.toContain("ARISBA-2026-000001</strong> · válido");
+  });
+
+  it("Comprovante válido tem botão para abrir e salvar em PDF; o cancelado não", () => {
+    const withReceipt = adminAppointment({
+      id: "p1",
+      status: "checked_in",
+      checked_in_at: "2026-12-10T13:45:00Z",
+      receipts: [adminReceipt({ receipt_number: "ARISBA-2026-000007" })],
+    });
+    const undone = adminAppointment({
+      id: "p2",
+      receipts: [adminReceipt({ receipt_number: "ARISBA-2026-000003", status: "cancelled", cancelled_at: "2026-12-10T14:00:00Z" })],
+    });
+    const html = renderToStaticMarkup(
+      <AppointmentsPanel service={service} events={events} appointments={[withReceipt, undone]} today="2026-12-01" online onAppointmentChanged={() => undefined} />,
+    );
+    expect(html).toContain("Abrir comprovante / Salvar em PDF");
+    expect(html).toContain('aria-label="Abrir o Comprovante ARISBA-2026-000007 para salvar em PDF ou imprimir"');
+    expect(html).not.toContain("Abrir o Comprovante ARISBA-2026-000003");
+  });
+
+  it("aba Comprovantes: pesquisa, filtros, um card por Comprovante com PDF e total de peso em toneladas", () => {
+    const withReceipts = [
+      adminAppointment({
+        id: "t1",
+        status: "checked_in",
+        receipts: [
+          adminReceipt({
+            id: "v1",
+            receipt_number: "ARISBA-2026-000021",
+            producer_name: "João Conceição",
+            items: [
+              { group: "lavavel_nao_contaminada", material: "pead", volume: "1", quantity: 63 },
+              { group: "nao_lavavel_contaminada", material: "plastico_flexivel", kg: 2.35 },
+            ],
+          }),
+          adminReceipt({ id: "c1", receipt_number: "ARISBA-2026-000020", status: "cancelled", cancelled_at: "2026-12-10T13:00:00Z" }),
+        ],
+      }),
+      adminAppointment({
+        id: "t2",
+        status: "checked_in",
+        receipts: [adminReceipt({ id: "v2", receipt_number: "ARISBA-2026-000022", items: [{ group: "lavavel_nao_contaminada", material: "pead", kg: 1200.1 }] })],
+      }),
+    ];
+    const html = renderToStaticMarkup(<ReceiptsPanel appointments={withReceipts} today="2026-12-12" />);
+    expect(html).toContain("Comprovantes de Devolução");
+    expect(html).toMatch(/<input[^>]*type="search"/);
+    expect(html).toContain("Pesquisar");
+    expect(html).toContain("Situação");
+    expect(html).toContain("João Conceição");
+    expect(html).toContain("Peso: 2,35 kg");
+    expect(html).toContain('aria-label="Abrir o Comprovante ARISBA-2026-000021 para salvar em PDF ou imprimir"');
+    expect(html).toContain('aria-label="Abrir o Comprovante ARISBA-2026-000022 para salvar em PDF ou imprimir"');
+    expect(html).not.toContain("ARISBA-2026-000020");
+    expect(html).toContain("Total de peso recebido");
+    expect(html).toContain("1,202 t");
+    expect(html).toContain("1202,45 kg");
+    expect(html).toContain("63 un registradas sem peso");
   });
 
   it("offline: ações bloqueadas", () => {

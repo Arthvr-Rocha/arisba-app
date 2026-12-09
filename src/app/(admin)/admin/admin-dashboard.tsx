@@ -6,12 +6,14 @@ import { useOnlineStatus } from "@/lib/offline/use-online-status";
 import { Notice, secondaryButton } from "./admin-ui";
 import { AppointmentsPanel } from "./appointments-panel";
 import { EventsPanel } from "./events-panel";
+import { ReceiptsPanel } from "./receipts-panel";
 import { useAdmin } from "./use-admin";
 
-type Tab = "appointments" | "events";
+type Tab = "appointments" | "receipts" | "events";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "appointments", label: "Agendamentos e check-in" },
+  { key: "receipts", label: "Comprovantes" },
   { key: "events", label: "Recebimentos (RIs)" },
 ];
 
@@ -55,7 +57,7 @@ export function AdminDashboard({ role, staffName }: { role: StaffRole; staffName
       {state.error && <Notice tone="error">{state.error}</Notice>}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div role="tablist" aria-label="Seções do painel" className="grid grid-cols-2 gap-2 sm:flex">
+        <div role="tablist" aria-label="Seções do painel" className="flex flex-wrap gap-2">
           {TABS.map((item) => (
             <button
               key={item.key}
@@ -93,7 +95,7 @@ export function AdminDashboard({ role, staffName }: { role: StaffRole; staffName
         </p>
       ) : (
         <>
-          {/* Os dois painéis ficam montados (só um visível): filtros e visão escolhidos não se perdem ao trocar de aba. */}
+          {/* Os painéis ficam montados (só um visível): filtros e visão escolhidos não se perdem ao trocar de aba. */}
           <div role="tabpanel" id="painel-appointments" aria-labelledby="aba-appointments" hidden={tab !== "appointments"}>
             <AppointmentsPanel
               staffName={staffName}
@@ -104,6 +106,9 @@ export function AdminDashboard({ role, staffName }: { role: StaffRole; staffName
               online={online}
               onAppointmentChanged={applyAppointment}
             />
+          </div>
+          <div role="tabpanel" id="painel-receipts" aria-labelledby="aba-receipts" hidden={tab !== "receipts"}>
+            <ReceiptsPanel appointments={state.appointments} today={state.today} />
           </div>
           <div role="tabpanel" id="painel-events" aria-labelledby="aba-events" hidden={tab !== "events"}>
             <EventsPanel

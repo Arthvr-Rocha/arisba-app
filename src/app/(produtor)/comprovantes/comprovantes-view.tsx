@@ -10,7 +10,7 @@ import { requestShellCache } from "@/lib/offline/session-user";
 import { walletEntries } from "@/lib/receipts/return-receipt-view";
 import { ReceiptCard } from "./receipt-card";
 import { ReturnReceiptCard } from "./return-receipt-card";
-import { ReturnReceiptDocument } from "./return-receipt-document";
+import { ReturnReceiptDocument } from "@/components/return-receipt-document";
 import { ReceiptForm } from "./receipt-form";
 import { ReceiptViewer } from "./receipt-viewer";
 import { useReceipts } from "./use-receipts";
